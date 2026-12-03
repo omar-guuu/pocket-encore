@@ -328,6 +328,51 @@ function songAttacks(folder) {
   return job;
 }
 
+// ---------- sections: the chart editor's sections strip ----------
+// Saved in songs/<F>/sections.json ([{ at: seconds, name, guess? }]; guess = a name guessed from the audio, not confirmed yet), not
+// song.json: they don't change the build. Until the
+// user saves some, scripts/sections.py suggests them from the audio on the chart's bars (build/sections_auto.json,
+// kept until a track or the bars change).
+const sectionsFile = folder => path.join(songDir(folder), "sections.json");
+function savedSections(folder) {
+  readSong(folder);
+  try { const j = JSON.parse(fs.readFileSync(sectionsFile(folder), "utf8")); return Array.isArray(j.sections) ? j.sections : null; } catch { return null; }
+}
+function saveSections(folder, list) {
+  readSong(folder);
+  if (!Array.isArray(list) || list.length > 200) throw httpError(400, "sections must be a list (at most 200)");
+  const out = list.map(s => {
+    if (!s || typeof s.at !== "number" || !isFinite(s.at) || s.at < 0) throw httpError(400, "each section needs an \"at\" time in seconds");
+    const name = String(s.name || "").trim().slice(0, 40);
+    return name ? { at: +s.at.toFixed(4), name, ...(s.guess === true ? { guess: true } : {}) } : { at: +s.at.toFixed(4) };
+  }).sort((a, b) => a.at - b.at);
+  fs.writeFileSync(sectionsFile(folder), pretty({ version: 1, sections: out }) + "\n");
+  return out;
+}
+const sectionJobs = new Map();
+function suggestSections(folder, downs) {
+  readSong(folder);
+  if (!Array.isArray(downs) || downs.length < 2 || downs.some(d => typeof d !== "number" || !isFinite(d))) throw httpError(400, "downs: the bar starts in seconds");
+  const files = TRACKS.map(t => [t, audioFile(folder, t)]).filter(([t, f]) => f && !(t === "fill" && path.basename(f) === "countin_fill.wav"));
+  if (!files.length) return { sections: [] };
+  const key = crypto.createHash("sha1").update("v2" + JSON.stringify(downs.map(d => +d.toFixed(3))) + files.map(([t, f]) => { const st = fs.statSync(f); return `${t}:${path.basename(path.dirname(f))}:${st.size}:${Math.round(st.mtimeMs)}`; }).join("|")).digest("hex");
+  const B = path.join(songDir(folder), "build"), cache = path.join(B, "sections_auto.json");
+  try { const c = JSON.parse(fs.readFileSync(cache, "utf8")); if (c.key === key) return c; } catch { }
+  if (sectionJobs.has(key)) return sectionJobs.get(key);
+  fs.mkdirSync(B, { recursive: true });
+  const downsFile = path.join(B, "sections_downs.json");
+  fs.writeFileSync(downsFile, JSON.stringify(downs));
+  const job = new Promise((resolve, reject) => execFile(settings.load().python, [path.join(SCRIPTS, "sections.py"), cache, downsFile, ...files.map(([t, f]) => `${t}=${f}`)],
+    { cwd: SCRIPTS, windowsHide: true, timeout: 180000 }, (err, out, errOut) => {
+      sectionJobs.delete(key);
+      if (err) return reject(httpError(500, "Couldn't find the sections: " + (String(errOut || "").trim().split("\n").pop() || err.message)));
+      try { const res = { ...JSON.parse(fs.readFileSync(cache, "utf8")), key }; fs.writeFileSync(cache, JSON.stringify(res)); resolve(res); }
+      catch (e) { reject(e); }
+    }));
+  sectionJobs.set(key, job);
+  return job;
+}
+
 // ---------- builds (one at a time, output streamed to the page and written to build/build.log) ----------
 let build = null;  // the running (or last) job: { folder, from, lines: [], done, code, listeners: Set }
 // A job runs its steps (node scripts) one after the other, streaming their output to the page and to a log file.
@@ -928,6 +973,9 @@ async function route(req, res) {
     return json(res, { ok: true });
   }
   if (what === "attacks" && M === "GET") return json(res, await songAttacks(folder));
+  if (what === "sections" && M === "GET") return json(res, { saved: savedSections(folder) });
+  if (what === "sections" && M === "PUT") return json(res, { ok: true, sections: saveSections(folder, (await body(req)).sections) });
+  if (what === "sections" && M === "POST") return json(res, await suggestSections(folder, (await body(req)).downs));
   if (what === "audio" && M === "GET") {
     const f = audioFile(folder, extra);
     if (!f) throw httpError(404, "no audio yet: build the song once");

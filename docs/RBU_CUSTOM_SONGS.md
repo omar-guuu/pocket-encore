@@ -253,6 +253,31 @@ stand in plain words, with one button for the next step. Nothing on the memory s
   - **Loop** (K or ⟲ Loop): starts at the playhead's bar, as long as the last loop (2 bars the first time); with the
     playhead inside the old loop it turns that loop on again; with gems selected it loops their bars. Drag along the
     time ruler to mark a loop, and drag its edges to change it.
+  - **Bars and metronome**: every bar is drawn inside the parts (a stronger line where it starts, beat lines, every
+    other bar shaded). **Metronome** (N, in the mixer, own volume) clicks every beat of the tempo map, higher on the
+    first beat of a bar.
+  - **Snap → attacks**: new and moved gems land where a note starts in that part's track (a pick, strum, hit or
+    syllable) within 60 ms, else on the 1/4 grid; small marks along each part's bottom show the attacks.
+    `scripts/attacks.py` finds them once per song (cached in `build/attacks.json` until a track changes).
+  - **Sections** (the strip under the ruler, since 2026-12-03): the song's sections on bar lines, with a coloured
+    line where each starts in the parts. Until the song has saved sections, `scripts/sections.py` suggests them from the
+    audio (drawn dashed, unnamed; cached in `build/sections_auto.json` until a track or the bars change): bar-by-bar
+    harmony, sound and track levels compared with each other, a section starting where they change most (sections of
+    4 bars or more). Click = select and loop it; double-click = select its gems in the selected part; drag its left
+    edge to move it. Names: the song structure parts (Wikipedia, "Song structure") in song order: Intro, Verse,
+    Pre-chorus, Chorus, Post-chorus, Bridge, Middle eight, Solo, Ad lib, Outro, or Other… (own name); other names for a
+    part are stored as that part (Refrain → Chorus, Coda/Tag/Ending → Outro, Build/Channel → Pre-chorus…). Colours by
+    role: verse and chorus strong, pre-/post-chorus lighter shades of the chorus, bridge and middle eight one colour,
+    intro and outro grey. A line under the tools shows the song's form with the article's letters (Verse A, Chorus B,
+    Bridge or Middle eight C), e.g. "Intro · Verse · Chorus · … (ABABCB)". Guessed names (`guess: true` until
+    confirmed, shown "Intro?"), from `act` = each track's level in the section against its usual level: Intro = a
+    first section without vocals; Solo = a middle one with vocals < 0.1 and guitar ≥ 0.8; Outro = a last section of 8
+    bars or less, or below 70% of the loudest section. Its tools: the name, Split at the playhead, Merge
+    with next, Remove (its bars join the one before), **Copy to…** (the selected part's gems of this difficulty, bar
+    for bar, into the ticked sections; those with the same name are ticked for you; the part's gems there are
+    replaced; overdrive and solos aren't copied; one undo step). Saved with Save in `songs/<F>/sections.json`
+    (`[{ at: seconds, name }]`), not song.json, so saving only sections leaves the chart automatic and the song
+    "built".
   - **Chart rules**: the rules button in the toolbar (**⚠ 3 rules**, **✓ Rules OK**, or **3 dismissed**) runs the chart
     checks live (`checks.js` on the server) and flashes when an edit breaks a rule. Click it to see the list over the
     chart: first gem before 2.77 s, gems after the audio ends, 3-gem chords, held drum gems, too many chords or holds,
@@ -739,6 +764,10 @@ when every track has passed its end (the lanes hide).
   "made from Expert" checkbox; in Easy they are view-only) and Tempo…; the folder name in Make a new song; More → Open
   the song's game files. Everything else is Easy, held drum gems included (the rules button warns). The full table is
   on the Help page (Easy and Advanced Edit Mode).
+- Done (2026-12-03): easier guitar and bass charting: snap to attacks, bars drawn in the parts, metronome, the
+  sections strip with Copy to…. Next ideas from the same plan: refill a section (the automatic chart back, or gems
+  from the attacks, for a range); suggestions in empty stretches; slower playback without the pitch change; one-click
+  solo of a part's track.
 - Done: in-game screenshots of all 15 screen effects for the Effects & Band Anims preview box, in
   `pocketencore\public\fx\` (list in `pocketencore\public\fx\README.md`).
 - Solos are supported (format matched on all official charts); first in-game test: Handlebars (guitar intro solo).

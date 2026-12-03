@@ -1156,6 +1156,7 @@ const HELP = [
       <tr><td><kbd>F</kbd> · All parts / Focus / Only</td><td>show all four parts · enlarge the selected part, the others as thin strips (click one to switch) · only the selected part; double-click a part's name to enlarge it or go back</td></tr>
       <tr><td><kbd>O</kbd> / Overdrive · <kbd>L</kbd> / Solo</td><td>overdrive phrase · solo, on/off for the selected gems (one part has a solo at a time); while recording, <kbd>O</kbd> or Overdrive starts a phrase at the playhead and a second press ends it</td></tr>
       <tr><td>drag on the ruler · <kbd>K</kbd> / ⟲ Loop</td><td>mark a section to repeat · loop on/off: it starts at the playhead's bar, as long as the last loop (with gems selected: loops their bars)</td></tr>
+      <tr><td>sections strip (under the ruler)</td><td>click a section = loop it · double-click = select its gems in the selected part · drag its left edge = move it along the bars</td></tr>
       <tr><td><kbd>N</kbd> / Metronome (in the mixer)</td><td>a click on every beat of the song's tempo, higher on the first beat of each bar; it has its own volume and follows the playback speed</td></tr>
       <tr><td>Shapes · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>7</kbd></td><td>drag a shape onto its part, or click it then click the part · add shape n at the playhead</td></tr>
       <tr><td><kbd>Ctrl</kbd>+<kbd>Z</kbd>/<kbd>Y</kbd> · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> · <kbd>Ctrl</kbd>+<kbd>S</kbd></td><td>undo/redo · copy/paste at the playhead · save</td></tr>
@@ -1165,6 +1166,25 @@ const HELP = [
     <p>The rules button in the toolstrip (<b>⚠ 3 rules</b>, or <b>✓ Rules OK</b>) warns when the chart leaves what the official
     charts do (too fast, too many chords, one thumb alternating, held drums…); it flashes when an edit breaks a rule. Click it
     to see the list over the chart: <b>go</b> to a warning, or dismiss it with ×. It never blocks you.</p>
+    <h3>Sections</h3>
+    <p>The strip under the time ruler shows the song's sections (Intro, Verse, Chorus…), always on bar lines, with a line
+    in the section's colour where each one starts in the parts. The first time you open a song's chart, Pocket Encore suggests
+    sections from the audio, drawn dashed: a starting point, since it finds where the music changes but can't tell a verse from a
+    chorus. It guesses a few names from which tracks play: <b>Intro?</b> (a first section without vocals), <b>Solo?</b> (no
+    vocals, loud guitar, in the middle) and <b>Outro?</b> (a short or quiet last section); <b>✓ Keep</b> confirms a guess.
+    Click a section to loop it and show its tools: <b>name</b> it with the song structure parts, in the order they usually
+    come: Intro, Verse, Pre-chorus, Chorus, Post-chorus, Bridge, Middle eight, Solo, Ad lib, Outro (hover a name for what
+    it is), or <b>Other…</b> for your own. Their other names count as the same part (Refrain is a Chorus, Coda or Tag an
+    Outro). Repeated names are numbered (Chorus 1, Chorus 2), and the line under the tools shows the song's form, with
+    the letters for verse (A), chorus (B) and bridge (C): <i>Intro · Verse · Chorus · Verse · Chorus · Bridge · Chorus ·
+    Outro (ABABCB)</i>. <b>Split at the playhead</b>, <b>Merge with next</b> or <b>Remove</b> it (its bars join the section before). Drag a
+    section's left edge to move it. <b>＋ Section at the playhead</b> adds one; <b>Remove all</b> lets you mark them by
+    hand. Sections are saved with <b>Save</b> (in <span class="mono">sections.json</span>, so they never change the chart or
+    the build).</p>
+    <p><b>Copy to…</b> copies the selected part's gems (this difficulty) of a section, bar for bar, into the sections you
+    tick: the ones with the same name are ticked for you, so chart Chorus 1 once and copy it to the other choruses. The
+    part's gems there are replaced (overdrive phrases and solos aren't copied); a shorter section gets the first bars, a longer
+    one keeps its last bars. Undo brings back what was there.</p>
     <h3>Loop and shapes</h3>
     <p>Every bar is marked inside the parts: a stronger line where it starts, fainter lines on the beats, and every other
     bar lightly shaded, so a bar is easy to loop, chart, copy and paste at the start of another bar.</p>

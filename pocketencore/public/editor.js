@@ -25,15 +25,16 @@ const SHAPES = {
 };
 const PART_COL = { drums: "#c86464", bass: "#6488d8", guitar: "#d89a48", vocals: "#58b078" };
 const GUT = 78, RULER = 30, HEAD = 14, LANE = 22, PART_H = HEAD + 4 * LANE, PAD = 6;
-const H = RULER + 4 * (PART_H + PAD) + 4;
-const PARTS_TOP = RULER + 4, PARTS_H = 4 * (PART_H + PAD), STRIP = 18;
+const SECY = RULER + 2, SECH = 18;  // the sections strip, under the ruler
+const PARTS_TOP = SECY + SECH + 4, PARTS_H = 4 * (PART_H + PAD), STRIP = 18;
+const H = PARTS_TOP + PARTS_H;
 // parts shown: all four, the focus part enlarged with the others as thin strips, or the focus part alone
 const VIEWS = [["all", "All", "Show all four parts"], ["focus", "Focus", "Enlarge the selected part; the others become thin strips (click one to switch)"], ["only", "Only", "Show only the selected part, at full height"]];
 const HW_W = 230, HW_AHEAD = 2.5;  // highway: width, seconds shown above the strike line
 
 let E = null;  // editor state
 
-window.editorDirty = () => !!(E && E.dirty);
+window.editorDirty = () => !!(E && (E.dirty || E.secDirty));
 window.editorState = () => E;  // for tests and the console
 window.editorFns = () => ({ partGeo, xOf, t2s, s2t, draw, undo });  // the same, for layout and timing
 window.editorClose = () => { if (!E) return; stop(); clearInterval(E.timer); clearInterval(E.padTimer); window.removeEventListener("keyup", E.onKeyUp); cancelAnimationFrame(E.raf); window.removeEventListener("keydown", E.onKey); window.removeEventListener("resize", E.onResize); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); window.removeEventListener("mousedown", rulesOutside, true); if (E.ctx && E.ctx.state !== "closed") E.ctx.close().catch(() => { }); E = null; };
@@ -51,10 +52,10 @@ window.openEditor = async (root, folder, details) => {
   const S = details.song;
   E = {
     folder, S, midi: chart.midi, source: chart.source, hasAuto: chart.hasAuto, tpb: chart.midi.tpb, lead: (chart.audio && chart.audio.lead) || 0,
-    diff: 3, snap: 4, snapAtt: false, attacks: null, pps: 120, x0: 0, sel: new Set(), undo: [], redo: [], dirty: false, saved: false,
+    diff: 3, snap: 4, snapAtt: false, attacks: null, sections: [], secSuggested: false, secDirty: false, secSelT: null, secState: "loading", pps: 120, x0: 0, sel: new Set(), undo: [], redo: [], dirty: false, saved: false,
     reduce: S.chart ? !!S.reduce : true,
     ctx: null, bufs: {}, peaks: {}, gains: {}, vol: {}, mute: {}, solo: {}, srcs: [], playing: false, t0: 0, off: 0, rate: 1,
-    focus: "guitar", ticks: false, held: [null, null, null, null], lastPress: null, odStart: null, view: "all",  // always opens with every part shown; Focus / Only last until the editor closes padState: "", clickNext: 0, length: (chart.audio && chart.audio.audioSeconds) || 0, drag: null, ghost: null, showGhost: false,
+    focus: "guitar", ticks: false, held: [null, null, null, null], lastPress: null, odStart: null, view: "all", padState: "", clickNext: 0, length: (chart.audio && chart.audio.audioSeconds) || 0, drag: null, ghost: null, showGhost: false,  // view: always opens with every part shown (Focus / Only last until the editor closes)
   };
   E.hooks = { draw: () => draw(), started: () => { E.clickNext = E.off; $("#play").textContent = "❚❚ Pause"; loop(); }, stopped: () => { $("#play").textContent = "▶ Play"; draw(); } };
   E.parts = PART_TRACKS.map(([key, names]) => {
@@ -73,6 +74,7 @@ window.openEditor = async (root, folder, details) => {
   const cur = E; TL.loadAudio(E, $("#audioState"), () => E === cur);
   if (E.source === "edited" && E.hasAuto) loadGhost();
   loadAttacks();
+  loadSections();
 };
 
 // ---------- tempo map (timeline.js) ----------
@@ -82,7 +84,7 @@ const step = () => E.snap ? E.tpb / E.snap : 1;
 const snapT = t => E.snap ? Math.round(t / step()) * step() : Math.round(t);
 // Tempo tools: a constant BPM from a first beat at `firstBeat` s; every note and marker keeps its time in seconds.
 function setConstantTempo(bpm, firstBeat) {
-  const beat = 60 / bpm, old = E.parts.map(p => p.tr.notes.map(n => [t2s(n.t), t2s(n.t + n.l)]));
+  const beat = 60 / bpm, old = E.parts.map(p => p.tr.notes.map(n => [t2s(n.t), t2s(n.t + n.l)])), secS = E.sections.map(s => t2s(s.t));
   const others = E.midi.tracks.filter(t => !E.parts.some(p => p.tr === t) && t.name !== "BEAT").map(t => ({ t, times: t.notes.map(n => [t2s(n.t), t2s(n.t + n.l)]) }));
   // lead: N whole beats; if there is a remainder, the first beat is stretched to absorb it (tick 0 stays 0 s)
   const N = Math.max(0, Math.floor(firstBeat / beat + 1e-6)), rem = firstBeat - N * beat;
@@ -110,6 +112,9 @@ function setConstantTempo(bpm, firstBeat) {
   E.parts.forEach((p, i) => p.tr.notes.forEach((n, k) => retick(n, old[i][k])));
   for (const o of others) o.t.notes.forEach((n, k) => retick(n, o.times[k]));
   buildTempo();
+  // sections stay at their times, on the nearest new bar line
+  E.sections.forEach((s, k) => { s.t = nearestDown(s2t(secS[k])); });
+  E.sections = E.sections.filter((s, k) => !k || s.t > E.sections[k - 1].t); E.secSelT = null;
 }
 function shiftAll(ms) {
   const ds = ms / 1000;
@@ -131,12 +136,12 @@ const CHORD_COL = "#f0a030";  // the highway's (dark in both themes); the chart 
 const PAL = {
   dark: { bg: "#111318", grid: "#1c2028", beatDown: "#3c4352", beat: "#262b35", barNum: "#9aa1ad", secs: "#8a919e", fxLane: "#181b21", fxWave: "#2c3140",
     fx: "rgba(180,110,240,.38)", fxLine: "#b46ef0", fxSel: "rgba(240,160,48,.55)", fxSelLine: "#f0a030", fxText: "#ffffff", ovFx: "rgba(180,110,240,.5)",
-    partFocus: "#1a1d24", part: "#171a20", att: "rgba(255,255,255,.5)", barLine: "#4a5263", beatLine: "#232832", barAlt: "rgba(255,255,255,.028)", laneLine: "#20242c", soloFill: "rgba(240,160,48,.10)", soloBar: "#f0a030", od: "#6fd8ff", sel: "#ffffff",
+    partFocus: "#1a1d24", part: "#171a20", att: "rgba(255,255,255,.5)", barLine: "#4a5263", beatLine: "#232832", barAlt: "rgba(255,255,255,.028)", secBg: "#15181e", secNone: "#7a8394", secText: "#eef0f4", laneLine: "#20242c", soloFill: "rgba(240,160,48,.10)", soloBar: "#f0a030", od: "#6fd8ff", sel: "#ffffff",
     gutFocus: "#262a33", gut: "#1e2128", gutText: "#9aa1ad", gutDim: "#8a919e", chord: "#f0a030", band: "#f0a030", playhead: "#ffffff", ovBg: "#0e1014",
     loopFill: "rgba(90,170,255,.09)", loopFillOff: "rgba(90,170,255,.035)", loopBand: "rgba(90,170,255,.45)", loopBandOff: "rgba(90,170,255,.2)", loopLine: "#5aaaff", waveA: "40", gemLine: "" },
   light: { bg: "#fbfbfc", grid: "#eceef1", beatDown: "#aeb5c1", beat: "#dde1e7", barNum: "#3f4652", secs: "#5f6673", fxLane: "#eff1f4", fxWave: "#cfd4dc",
     fx: "rgba(150,80,220,.28)", fxLine: "#8a4fd0", fxSel: "rgba(240,160,48,.45)", fxSelLine: "#b86a00", fxText: "#1d2026", ovFx: "rgba(150,80,220,.5)",
-    partFocus: "#ffffff", part: "#f5f6f8", att: "rgba(20,24,30,.45)", barLine: "#b3bac6", beatLine: "#e3e6eb", barAlt: "rgba(20,30,50,.035)", laneLine: "#e4e7eb", soloFill: "rgba(240,160,48,.14)", soloBar: "#c87800", od: "#0a8cbc", sel: "#1d2026",
+    partFocus: "#ffffff", part: "#f5f6f8", att: "rgba(20,24,30,.45)", barLine: "#b3bac6", beatLine: "#e3e6eb", barAlt: "rgba(20,30,50,.035)", secBg: "#eef0f3", secNone: "#9aa3b2", secText: "#1d2026", laneLine: "#e4e7eb", soloFill: "rgba(240,160,48,.14)", soloBar: "#c87800", od: "#0a8cbc", sel: "#1d2026",
     gutFocus: "#e2e7ef", gut: "#eceff3", gutText: "#3f4652", gutDim: "#5f6673", chord: "#d97400", band: "#b86a00", playhead: "#1d2026", ovBg: "#eceff3",
     loopFill: "rgba(40,120,220,.10)", loopFillOff: "rgba(40,120,220,.04)", loopBand: "rgba(40,120,220,.45)", loopBandOff: "rgba(40,120,220,.2)", loopLine: "#2a78d8", waveA: "55",
     gemLine: "rgba(0,0,0,.55)" },  // the lane colors are pale on a light chart (yellow 1.6:1); an outline keeps the game colors readable
@@ -165,15 +170,19 @@ function renderEditMode(first) {
 const partOf = n => E.parts.find(p => p.tr.notes.includes(n));
 const focusPart = () => E.parts.find(p => p.key === E.focus);
 function snapshot() { return { notes: E.parts.map(p => p.tr.notes.map(n => ({ ...n }))), tempo: null }; }
-function fullSnapshot() { return { ...snapshot(), tempo: JSON.parse(JSON.stringify(E.midi.tracks.map(t => ({ notes: t.notes, events: t.events })))) }; }
+function fullSnapshot() { return { ...snapshot(), tempo: JSON.parse(JSON.stringify(E.midi.tracks.map(t => ({ notes: t.notes, events: t.events })))), secs: E.sections.map(s => ({ ...s })) }; }
+const secSnapshot = () => ({ secOnly: true, secs: E.sections.map(s => ({ ...s })), sug: E.secSuggested });
+const snapLike = st => st.secOnly ? secSnapshot() : st.tempo ? fullSnapshot() : snapshot();
 function pushUndo(full) { E.undo.push(full ? fullSnapshot() : snapshot()); if (E.undo.length > 200) E.undo.shift(); E.redo = []; }
 function restore(st) {
+  if (st.secs) { E.sections = st.secs.map(s => ({ ...s })); if (st.secOnly) E.secSuggested = st.sug; E.secDirty = true; renderSecBar(); }
+  if (st.secOnly) { updateButtons(); draw(); return; }
   if (st.tempo) { E.midi.tracks.forEach((t, i) => { t.notes = st.tempo[i].notes; t.events = st.tempo[i].events; }); E.parts.forEach(p => { p.tr = E.midi.tracks.find(t => t.name === p.tr.name) || p.tr; }); buildTempo(); }
   E.parts.forEach((p, i) => { p.tr.notes = st.notes[i]; });
   E.sel.clear(); E.dirty = true; markDirty();
 }
-function undo() { if (!E.undo.length) return; E.redo.push(E.undo[E.undo.length - 1].tempo ? fullSnapshot() : snapshot()); restore(E.undo.pop()); }
-function redo() { if (!E.redo.length) return; const st = E.redo.pop(); E.undo.push(st.tempo ? fullSnapshot() : snapshot()); restore(st); }
+function undo() { if (!E.undo.length) return; E.redo.push(snapLike(E.undo[E.undo.length - 1])); restore(E.undo.pop()); }
+function redo() { if (!E.redo.length) return; const st = E.redo.pop(); E.undo.push(snapLike(st)); restore(st); }
 function markDirty() { E.dirty = true; E.parts.forEach(p => p.tr.notes.sort((a, b) => a.t - b.t || a.n - b.n)); updateButtons(); draw(); scheduleChecks(); }
 
 // ---------- chart rules, live (checks.js on the server): dismissable warnings, nothing is blocked ----------
@@ -411,6 +420,256 @@ function loopEdgeAt(x, y) {
 }
 const LOOP_TIP = "Loop a section (K): starts at the playhead's bar, or loops the selected gems. Or drag along the time ruler to mark it; drag its edges to change it.";
 
+// ---------- sections: the song's parts (Intro, Verse, Chorus…) on bar lines, in a strip under the ruler ----------
+// E.sections: [{ t, name }] by time; a section runs to the next one's start (the last one to the song's end). Saved in
+// songs/<F>/sections.json with Save. Until the song has saved sections, the server suggests some from the audio: drawn
+// dashed and unnamed (a few named as guesses, "Intro?"), and the user's own as soon as one is changed.
+// Names: the song structure parts (Wikipedia, "Song structure"), in the order they usually come: [name, colour, meaning,
+// other names for it]. Colours by role: verse and chorus (they repeat) strong, pre- and post-chorus lighter shades of
+// the chorus, bridge and middle eight one colour, intro and outro (once) a quiet grey. Another name for a part is
+// stored as that part ("Refrain" -> "Chorus").
+const SEC_DEFS = [
+  ["Intro", "#8a93a3", "At the start of the song; usually music only, no words", ["introduction"]],
+  ["Verse", "#5aaaff", "Repeats through the song, with new words each time", ["stanza"]],
+  ["Pre-chorus", "#f8cf8c", "Optional: leads from the verse into the chorus", ["prechorus", "build", "channel", "transitional bridge"]],
+  ["Chorus", "#f08a24", "The most intense part, repeated with the same words; it usually holds the hook", ["refrain"]],
+  ["Post-chorus", "#f3b05a", "Optional: comes right after the chorus", ["postchorus"]],
+  ["Bridge", "#e06fd0", "A part that contrasts with the verse; usually once, often after the second chorus", ["transition"]],
+  ["Middle eight", "#e06fd0", "A kind of bridge, with its own melody and words", ["middle 8", "middle-eight"]],
+  ["Solo", "#ff6a6a", "An instrumental solo; in rock often after the middle chorus", ["instrumental solo", "guitar solo", "instrumental"]],
+  ["Ad lib", "#58c4b0", "The singer breaks away from the set words or melody; usually near the end", ["ad-lib", "adlib", "ad libs"]],
+  ["Outro", "#8a93a3", "The ending, where the song winds down", ["coda", "tag", "ending", "conclusion", "fade-out", "fade out"]],
+];
+const SEC_EXTRA = ["#7ee08a", "#d8b060", "#9b7cff", "#e0806f", "#80b0e0"];
+const secBase = name => String(name || "").replace(/\s+\d+$/, "").trim();  // "Chorus 2" -> "Chorus": the number is added when drawn
+const secDef = name => { const b = secBase(name).toLowerCase(); return b ? SEC_DEFS.find(d => d[0].toLowerCase() === b || d[3].includes(b)) : null; };
+const canonName = name => { const d = secDef(name); return d ? d[0] : secBase(name).slice(0, 40); };
+function secColor(name) {
+  const b = secBase(name);
+  if (!b) return null;
+  const d = secDef(b);
+  if (d) return d[1];
+  let h = 0; for (const ch of b.toLowerCase()) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return SEC_EXTRA[h % SEC_EXTRA.length];
+}
+// the song's form: the names in order, and the letters the article uses (verse A, chorus B, bridge / middle eight C)
+const FORM_LETTER = { Verse: "A", Chorus: "B", Bridge: "C", "Middle eight": "C" };
+function renderSecForm() {
+  const el = $("#secForm");
+  if (!el || !E) return;
+  const named = E.sections.some(x => x.name);
+  const words = E.sections.map(x => x.name ? x.name + (x.guess ? "?" : "") : "?").join(" · ");
+  const letters = E.sections.map(x => !x.guess && FORM_LETTER[x.name] || "").join("");
+  const text = named ? `Form: ${words}${letters.length > 1 ? `  (${letters})` : ""}`
+    : "Form: name the sections to see the song's form, e.g. Intro · Verse · Chorus · Verse · Chorus · Bridge · Chorus · Outro (ABABCB)";
+  el.innerHTML = `<span class="${named ? "" : "dim "}note" title="${esc(text + (named ? "\nLetters, as in song structure: Verse = A, Chorus = B, Bridge or Middle eight = C" : ""))}">${esc(text)}</span>`;
+}
+// guesses from how much each track plays in a suggested section (sections.py "act", 0 silent .. 1 as loud as usual):
+// Intro = the first section with no vocals; Solo = a middle section with no vocals and a loud guitar; Outro = the
+// last section when it is short (8 bars or less) or well below the song's loudest section
+function guessNames(list) {
+  if (!list.length || !list[0].act) return;
+  const voc = x => x.act.vocals ?? 1, gtr = x => x.act.lead_guitar ?? 0, tot = x => Object.values(x.act).reduce((a, b) => a + b, 0);
+  const sing = list.map(x => voc(x) >= 0.15), first = sing.indexOf(true), last = sing.lastIndexOf(true), n = list.length;
+  const named = (i, name) => { E.sections[i].name = name; E.sections[i].guess = true; };
+  if (!sing[0]) named(0, "Intro");
+  for (let i = 1; i < n - 1; i++) if (i > first && i < last && voc(list[i]) < 0.1 && gtr(list[i]) >= 0.8) named(i, "Solo");
+  const top = Math.max(...list.map(tot));
+  if (n > 2 && (list[n - 1].bars <= 8 || tot(list[n - 1]) < 0.7 * top)) named(n - 1, "Outro");
+}
+const songEndTick = () => Math.round(s2t(E.length || 0));
+const secEnd = i => i + 1 < E.sections.length ? E.sections[i + 1].t : Math.max(E.sections[i].t + E.tpb, songEndTick());
+const secIndex = () => E.secSelT == null ? -1 : E.sections.findIndex(s => s.t === E.secSelT);
+const barNo = t => Number(String(barPos(t)).split(".")[0]) || 1;
+const nearestDown = t => { const d = downbeats(t - 8 * E.tpb, t + 8 * E.tpb); return d.length ? d.reduce((a, b) => Math.abs(b - t) < Math.abs(a - t) ? b : a) : Math.max(0, Math.round(t)); };
+// "Chorus 2" when the name is used more than once, "Section 3" while unnamed
+function secLabel(i) {
+  const s = E.sections[i], b = secBase(s.name);
+  if (!b) return `Section ${i + 1}`;
+  const same = E.sections.filter(x => secBase(x.name).toLowerCase() === b.toLowerCase());
+  return (same.length > 1 ? `${b} ${same.indexOf(s) + 1}` : b) + (s.guess ? "?" : "");
+}
+function secAt(t) {
+  for (let i = E.sections.length - 1; i >= 0; i--) if (t >= E.sections[i].t) return t < secEnd(i) ? i : -1;
+  return -1;
+}
+function secEdgeAt(x) {
+  for (let i = E.sections.length - 1; i >= 0; i--) if (Math.abs(xOf(t2s(E.sections[i].t)) - x) <= 5) return i;
+  return null;
+}
+async function loadSections() {
+  const me = E;
+  try {
+    const r = await api("GET", `/api/sections/${E.folder}`);
+    if (E !== me) return;
+    if (r.saved) {
+      E.sections = r.saved.map(s => ({ t: nearestDown(s2t(s.at)), name: canonName(s.name), ...(s.guess && s.name ? { guess: true } : {}) })).filter((s, k, a) => !k || s.t > a[k - 1].t);
+      E.secState = "mine"; renderSecBar(); draw(); return;
+    }
+    E.secState = "finding"; renderSecBar();
+    const D = downbeats(0, songEndTick());
+    const g = await api("POST", `/api/sections/${E.folder}`, { downs: D.map(t => +t2s(t).toFixed(4)) });
+    if (E !== me || E.secState !== "finding") return;  // the user started adding sections meanwhile
+    // silence before and after the music ("-") is left out: the last section runs to the end
+    const music = (g.sections || []).filter(s => s.label !== "-" && D[s.bar] != null);
+    E.sections = music.map(s => ({ t: D[s.bar], name: "" }));
+    guessNames(music);
+    E.secSuggested = E.sections.length > 0; E.secState = "suggested";
+  } catch (e) { if (E !== me) return; if (E.secState === "finding") E.secState = "failed"; E.secError = e.message; }
+  renderSecBar(); draw();
+}
+// every change to the sections is one undo step, and makes suggested sections the user's
+function secEdit(fn) {
+  E.undo.push(secSnapshot()); if (E.undo.length > 200) E.undo.shift(); E.redo = [];
+  fn();
+  E.sections.sort((a, b) => a.t - b.t);
+  E.secSuggested = false; E.secState = "mine"; E.secDirty = true;
+  updateButtons(); renderSecBar(); draw();
+}
+// click: select it and loop it (the playhead jumps to its start unless it is already inside)
+function selectSection(i, loopIt) {
+  const s = E.sections[i];
+  E.secSelT = s.t;
+  if (loopIt) {
+    E.loop = { a: t2s(s.t), b: t2s(secEnd(i)), on: true };
+    const p = pos();
+    if (p < E.loop.a || p >= E.loop.b) { seek(E.loop.a); if (xOf(E.loop.a) < GUT || xOf(E.loop.a) > E.W - 40) E.x0 = Math.max(0, E.loop.a - 1); }
+    applyLoop();
+  }
+  renderSecBar(); draw();
+}
+function secAddAtPlayhead() {
+  const t = barStart(s2t(pos()));
+  if (t >= songEndTick()) { toast("The playhead is past the end of the song.", true); return; }
+  const at = E.sections.findIndex(s => s.t === t);
+  if (at >= 0) { toast(`${secLabel(at)} already starts at bar ${barNo(t)}: move the playhead to the bar where the new section starts.`, true); return; }
+  secEdit(() => E.sections.push({ t, name: "" }));
+  E.secSelT = t; renderSecBar(); draw();
+}
+function renderSecBar() {
+  const el = $("#secBar");
+  if (!el || !E) return;
+  renderSecForm();
+  const i = secIndex(), n = E.sections.length;
+  // one line, so the chart never moves: a long note is cut short (in full on hover)
+  const text = E.secState === "finding" ? "Finding the song's sections in the audio…"
+    : E.secState === "failed" ? `Couldn't suggest sections: ${E.secError || ""}`
+    : E.secSuggested ? "Suggested from the audio (dashed; a name with ? is a guess): name them, drag their edges, split, merge or remove them. They become yours when you change one."
+    : !n && E.secState !== "loading" ? "No sections yet: move the playhead to where one starts and add it." : "";
+  const hint = i < 0 && n ? "Click a section to loop it · double-click to select its gems · drag its left edge to move it" : "";
+  const msg = [text, hint].filter(Boolean).join(" · "), note = msg ? `<span class="dim note" title="${esc(msg)}">${esc(msg)}</span>` : "";
+  if (i < 0) {
+    el.innerHTML = `<b>Sections</b><button class="small" id="secAdd" title="Start a section at the playhead's bar">＋ Section at the playhead</button>
+      ${n ? `<button class="small" id="secClear" title="Remove every section (Undo brings them back)">Remove all</button>` : ""}${note}`;
+  } else {
+    const s = E.sections[i];
+    el.innerHTML = `<b>${esc(secLabel(i))}</b><span class="dim">bars ${barNo(s.t)}–${barNo(secEnd(i) - 1)}</span>
+      ${namePicker(s)}${s.guess ? `<button class="small" id="secKeep" title="The name was guessed from the audio: keep it">✓ Keep "${esc(s.name)}"</button>` : ""}
+      <button class="small" id="secAdd" title="Start a new section at the playhead's bar">Split at the playhead</button>
+      <button class="small" id="secMerge" ${i + 1 < n ? "" : "disabled"} title="The next section's bars join this one">Merge with next</button>
+      <button class="small" id="secDel" title="Remove this section: its bars join the section before it">Remove</button>
+      <button class="small" id="secCopy" title="Copy this section's gems of the selected part into other sections, bar for bar (Chorus 1 → Chorus 2…)">Copy to…</button>
+      <button class="small" id="secDone" title="Unselect (Esc)">Done</button>${note}`;
+    const setName = raw => {
+      const v = canonName(raw), typed = secBase(raw);
+      if (v === s.name && !s.guess) { renderSecBar(); return; }
+      secEdit(() => { s.name = v; delete s.guess; });
+      if (v && typed && v.toLowerCase() !== typed.toLowerCase()) toast(`"${typed}" is another name for the ${v}: named ${v}.`);
+    };
+    $("#secName").onchange = e => {
+      if (e.target.value !== "__other") { setName(e.target.value); return; }
+      // Other…: a text field in the picker's place
+      e.target.outerHTML = `<input id="secOther" placeholder="Your name for it" maxlength="40" aria-label="Section name" value="${esc(secDef(s.name) ? "" : s.name)}">`;
+      const o = $("#secOther"); o.focus();
+      o.onkeydown = k => { if (k.key === "Enter") o.blur(); if (k.key === "Escape") { o.onblur = null; renderSecBar(); } };
+      o.onblur = () => { if (o.value.trim()) setName(o.value); else renderSecBar(); };
+    };
+    const keep = $("#secKeep"); if (keep) keep.onclick = () => setName(s.name);
+    $("#secMerge").onclick = () => secEdit(() => E.sections.splice(i + 1, 1));
+    $("#secDel").onclick = () => { E.secSelT = null; secEdit(() => E.sections.splice(i, 1)); };
+    $("#secCopy").onclick = () => copyDialog(i);
+    $("#secDone").onclick = () => { E.secSelT = null; renderSecBar(); draw(); };
+  }
+  $("#secAdd").onclick = secAddAtPlayhead;
+  const cl = $("#secClear"); if (cl) cl.onclick = () => { E.secSelT = null; secEdit(() => { E.sections = []; }); };
+}
+// the name picker: the song structure parts in song order (their meaning on hover), the section's own name, Other…
+function namePicker(s) {
+  const d = secDef(s.name), own = s.name && !d ? s.name : "";
+  const tip = d ? `${d[0]}: ${d[2]}${d[3].length ? ` (also called ${d[3].join(", ")})` : ""}` : "Song structure names (Wikipedia, Song structure); Other… for your own";
+  return `<select id="secName" aria-label="Section name" title="${esc(tip)}"><option value="" ${s.name ? "" : "selected"}>Name it…</option>`
+    + SEC_DEFS.map(([n, , m, al]) => `<option value="${n}" title="${esc(m + (al.length ? ` (also called ${al.join(", ")})` : ""))}" ${d && d[0] === n ? "selected" : ""}>${n}</option>`).join("")
+    + (own ? `<option value="${esc(own)}" selected>${esc(own)}</option>` : "") + `<option value="__other">Other…</option></select>`;
+}
+// Copy to…: the selected part's gems (this difficulty) of section i, bar for bar, into the ticked sections. What that
+// part has there is replaced; a shorter target gets the first bars, a longer one keeps its last bars.
+function secBars(i) { return downbeats(E.sections[i].t, secEnd(i) - 1); }
+function copyDialog(i) {
+  if (lockedDiff()) return;
+  const p = focusPart(), b = secBase(E.sections[i].name).toLowerCase(), sb = secBars(i).length;
+  const n = gemsOf(p).filter(g => g.t >= E.sections[i].t && g.t < secEnd(i)).length;
+  const rows = E.sections.map((s, j) => {
+    if (j === i) return "";
+    const tb = secBars(j).length, fit = tb < sb ? ` · only its ${tb} bar${tb > 1 ? "s" : ""} get the first ${tb}` : tb > sb ? ` · its last ${tb - sb} bar${tb - sb > 1 ? "s" : ""} stay as they are` : "";
+    return `<label><input type="checkbox" data-j="${j}" ${b && secBase(s.name).toLowerCase() === b ? "checked" : ""}><b>${esc(secLabel(j))}</b><span class="dim">bars ${barNo(s.t)}–${barNo(secEnd(j) - 1)} (${tb} bar${tb > 1 ? "s" : ""})${fit}</span></label>`;
+  }).join("");
+  $("#modalBox").innerHTML = `<b>Copy ${esc(secLabel(i))} to…</b>
+    <p class="small">Copies the <b>${p.key}</b> gems (${DIFFS[E.diff]}) of ${esc(secLabel(i))}: ${n} gem${n === 1 ? "" : "s"} in ${sb} bar${sb > 1 ? "s" : ""}, bar for bar.
+      In the sections you tick, the ${p.key} gems (${DIFFS[E.diff]}) are replaced. Overdrive phrases and solos aren't copied. Undo (Ctrl+Z) brings back what was there.</p>
+    ${b ? "" : `<p class="small dim">Tip: give the sections that repeat the same name (Chorus) and they are ticked here for you.</p>`}
+    <div class="seclist">${rows || `<span class="dim">There are no other sections.</span>`}</div>
+    <div class="actions"><button class="primary" id="cpGo">Copy</button><button id="cpCancel">Cancel</button></div>`;
+  $("#modal").classList.remove("hidden");
+  $("#cpCancel").onclick = () => $("#modal").classList.add("hidden");
+  $("#cpGo").onclick = () => {
+    const js = [...$("#modalBox").querySelectorAll("[data-j]:checked")].map(x => Number(x.dataset.j));
+    if (!js.length) return toast("Tick the sections to copy to.", true);
+    $("#modal").classList.add("hidden");
+    const k = copySection(i, js);
+    toast(`Copied the ${p.key} gems of ${secLabel(i)} into ${js.map(j => secLabel(j)).join(", ")}: ${k} gem${k === 1 ? "" : "s"} placed. Ctrl+Z undoes it.`);
+  };
+}
+function copySection(i, targets) {
+  const p = focusPart(), base = BASE[E.diff] + p.off, a = E.sections[i].t, sEnd = secEnd(i), sd = secBars(i);
+  const src = gemsOf(p).filter(g => g.t >= a && g.t < sEnd).map(g => ({ ...g }));
+  const barEnd = (D, k, end) => k + 1 < D.length ? D[k + 1] : end;
+  pushUndo(); E.sel.clear();
+  let placed = 0;
+  for (const j of targets) {
+    const c = E.sections[j].t, end = secEnd(j), td = secBars(j), m = Math.min(sd.length, td.length);
+    if (!m) continue;
+    const clearEnd = barEnd(td, m - 1, end);
+    p.tr.notes = p.tr.notes.filter(g => !(g.n >= base && g.n < base + 4 && g.t >= c && g.t < clearEnd));
+    for (const g of src) {
+      let k = 0; while (k + 1 < sd.length && sd[k + 1] <= g.t) k++;
+      const off = g.t - sd[k];
+      if (k >= m || off < 0 || off >= barEnd(td, k, end) - td[k]) continue;
+      const ng = { ...g, t: td[k] + off }; p.tr.notes.push(ng); E.sel.add(ng); placed++;
+    }
+  }
+  fixOverlaps(p); markDirty();
+  return placed;
+}
+// the strip: one block per section (its colour from its name), dashed while suggested
+function drawSections(c, K, W) {
+  c.fillStyle = K.secBg; c.fillRect(GUT, SECY, W - GUT, SECH);
+  const sel = secIndex();
+  c.font = "11px Segoe UI";
+  E.sections.forEach((s, i) => {
+    const a = xOf(t2s(s.t)), b = xOf(t2s(secEnd(i)));
+    if (b < GUT || a > W) return;
+    const col = secColor(s.name) || K.secNone, xa = Math.max(GUT, a), xb = Math.min(W, b) - 1;
+    c.globalAlpha = E.secSuggested ? .2 : .4; c.fillStyle = col; c.fillRect(xa, SECY, xb - xa, SECH); c.globalAlpha = 1;
+    if (a >= GUT) { c.fillStyle = col; c.fillRect(a, SECY, 3, SECH); }
+    if (E.secSuggested || s.guess) { c.strokeStyle = col; c.setLineDash([3, 3]); c.strokeRect(xa + .5, SECY + .5, xb - xa - 1, SECH - 1); c.setLineDash([]); }
+    if (i === sel) { c.strokeStyle = K.sel; c.lineWidth = 2; c.strokeRect(xa + 1, SECY + 1, xb - xa - 2, SECH - 2); c.lineWidth = 1; }
+    c.save(); c.beginPath(); c.rect(xa, SECY, Math.max(0, xb - xa - 3), SECH); c.clip();
+    c.fillStyle = K.secText; c.fillText(secLabel(i), xa + 6, SECY + 13); c.restore();
+  });
+  c.fillStyle = K.gut; c.fillRect(0, RULER, GUT - 2, PARTS_TOP - RULER - 2);
+  c.fillStyle = K.gutText; c.font = "11px Segoe UI"; c.fillText("sections", 8, SECY + 13);
+}
+
 // ---------- gem shapes ----------
 const shapeStep = () => E.snap ? step() : E.tpb / 4;
 // put a shape's gems at tick t in part p; they replace what that part had at the same times (a gem becomes a chord)
@@ -469,6 +728,7 @@ const geoOf = p => partGeo()[E.parts.indexOf(p)];
 const gemBox = (g, l) => { const gh = Math.min(g.lane - 6, 30), y = g.y + HEAD + l * g.lane; return { y, gy: y + (g.lane - gh) / 2, gh, mid: y + g.lane / 2 }; };
 function hit(x, y) {
   if (y < RULER) return { zone: "ruler" };
+  if (y < PARTS_TOP) return { zone: "sec" };
   const geo = partGeo();
   for (let i = 0; i < 4; i++) {
     const g = geo[i];
@@ -525,6 +785,10 @@ function draw() {
     for (let i = 0; i + 1 < downs.length; i++) if (downs[i].bar % 2 === 0) { const a = Math.max(GUT, downs[i].x), b = Math.min(W, downs[i + 1].x); if (b > a) c.fillRect(a, y0 + HEAD, b - a, 4 * LN); }
     wave(STEM_OF[p.key], y0 + HEAD, 4 * LN, PART_COL[p.key] + K.waveA);
     for (const b of vb) { if (b.x < GUT || b.x > W) continue; c.strokeStyle = b.down ? K.barLine : K.beatLine; c.beginPath(); c.moveTo(b.x, y0 + HEAD); c.lineTo(b.x, y0 + HEAD + 4 * LN); c.stroke(); }
+    for (const s of E.sections) {  // where each section starts, in its colour
+      const x = Math.round(xOf(t2s(s.t))) + .5; if (x < GUT || x > W) continue;
+      c.strokeStyle = secColor(s.name) || K.secNone; c.lineWidth = 2; c.beginPath(); c.moveTo(x, y0 + HEAD); c.lineTo(x, y0 + HEAD + 4 * LN); c.stroke(); c.lineWidth = 1;
+    }
     if (E.snapAtt && E.attacks && E.attacks[p.key]) {  // where notes start in the track: taller = stronger
       const yb = y0 + HEAD + 4 * LN; c.fillStyle = K.att;
       for (const [s, v] of E.attacks[p.key]) { const x = xOf(s); if (x < GUT) continue; if (x > W) break; const h = 3 + 7 * Math.min(1, v / 2); c.fillRect(Math.round(x), yb - h, 1, h); }
@@ -579,6 +843,7 @@ function draw() {
     for (let l = 0; l < 4; l++) { const bx = gemBox(g, l); c.fillStyle = LANE_COL[l]; c.fillRect(GUT - 14, bx.gy + 2, 8, bx.gh - 4); if (p.key === E.focus) { c.fillStyle = K.gutText; c.font = "9px Segoe UI"; c.fillText(String(l + 1), GUT - 24, bx.mid + 3); } }
     c.fillStyle = K.gutDim; c.font = "10px Segoe UI"; c.fillText(`${gemsOf(p).length} gems`, 8, y0 + 30);
   });
+  drawSections(c, K, W);
   // loop region: shaded over everything, edges as handles on the ruler
   if (E.loop) {
     const a = xOf(E.loop.a), b = xOf(E.loop.b), on = loopOn();
@@ -724,6 +989,8 @@ function renderShell(root, details) {
   </div>
   ${TL.mixerHtml(`<span class="ch"><label title="Play a click on the selected part's gems, to check the sync"><input type="checkbox" id="ticks"> <b>Ticks</b></label><input type="range" min="0" max="1" step="0.05" value="0.5" id="clickVol" aria-label="Ticks volume"></span><span class="ch"><label title="A click on every beat of the song's tempo, higher on the first beat of each bar (N)"><input type="checkbox" id="metro"> <b>Metronome</b></label><input type="range" min="0" max="1" step="0.05" value="0.6" id="metroVol" aria-label="Metronome volume"></span>`)}
   <div id="shapes" class="shapes"></div>
+  <div id="secBar" class="secbar"></div>
+  <div id="secForm" class="secbar secform"></div>
   <div class="edmain"><div class="canvaswrap" id="cvwrap"><canvas id="cv"></canvas><canvas id="overview"></canvas></div><canvas id="highway"></canvas></div>
   <div class="edfoot">
     <div class="panel" style="flex:1"><div id="status"></div><div id="reduceLine" class="warnline"></div>
@@ -736,6 +1003,7 @@ function renderShell(root, details) {
       shapes: drag one onto its part, or click it then click the part; <kbd>Esc</kbd> stops placing<br>
       click a lane = add gem (with several gems selected, it unselects them first) · drag = move · drag the right end = hold length<br>
       drag on empty space or a part's title = select area · <kbd>Shift</kbd>/<kbd>Ctrl</kbd>+click = add to selection<br>
+      sections (the strip under the ruler): click one = loop it · double-click = select its gems in the selected part · drag its left edge = move it<br>
       <kbd>Del</kbd> delete · <kbd>←</kbd><kbd>→</kbd> move by snap · <kbd>↑</kbd><kbd>↓</kbd> lane · <kbd>T</kbd> tap/hold<br>
       <kbd>O</kbd> / Overdrive phrase · <kbd>L</kbd> / Solo, on/off for the selection (recording: <kbd>O</kbd> starts and ends a phrase)<br>
       drag an overdrive or solo bar = move it, drag its ends = resize · <kbd>F</kbd> all parts / focus / only (or double-click a part's name) · <kbd>Ctrl</kbd>+<kbd>C</kbd>/<kbd>V</kbd> copy/paste at the playhead<br>
@@ -745,6 +1013,7 @@ function renderShell(root, details) {
   </div>`;
   E.cv = $("#cv"); E.ov = $("#overview"); E.hw = $("#highway");
   E.onResize = () => {
+    E.hw.style.width = HW_W + "px";  // first: the chart takes the rest of the row (a new canvas is 300 px wide)
     const dpr = window.devicePixelRatio || 1, W = $("#cvwrap").clientWidth;
     E.W = W;
     for (const [cv, w, h] of [[E.cv, W, H], [E.ov, W, 34], [E.hw, HW_W, H + 34]]) { cv.width = w * dpr; cv.height = h * dpr; cv.style.width = w + "px"; cv.style.height = h + "px"; }
@@ -793,7 +1062,8 @@ function renderShell(root, details) {
     if (E.drag) return;
     const [x, y] = local(e), g = gemAt(x, y), sp = spanAt(x, y), z = hit(x, y).zone;
     if ((sp && sp.n) !== (E.hoverSpan && E.hoverSpan.n)) { E.hoverSpan = sp; draw(); }
-    E.cv.style.cursor = g && g.edge || sp && sp.edge || loopEdgeAt(x, y) ? "ew-resize" : sp ? "grab" : z === "strip" ? "pointer" : E.stamp && z === "lane" ? "copy" : "default";
+    const sz = z === "sec" && x >= GUT;
+    E.cv.style.cursor = g && g.edge || sp && sp.edge || loopEdgeAt(x, y) || sz && secEdgeAt(x) != null ? "ew-resize" : sz && secAt(s2t(sOf(x))) >= 0 ? "pointer" : sp ? "grab" : z === "strip" ? "pointer" : E.stamp && z === "lane" ? "copy" : "default";
     if (E.stamp) { E.hover = [x, y]; draw(); }
   });
   E.cv.addEventListener("mouseleave", () => { if (E.hover || E.hoverSpan) { E.hover = null; E.hoverSpan = null; draw(); } });
@@ -805,7 +1075,7 @@ function renderShell(root, details) {
   $("#rulesBtn").onclick = () => setRulesOpen(!E.rulesOpen);
   window.addEventListener("mousedown", rulesOutside, true);
   renderPadBadge();
-  setView(E.view); updateButtons(); renderDiff(); renderShapes(); runChecks();
+  setView(E.view); updateButtons(); renderDiff(); renderShapes(); renderSecBar(); runChecks();
 }
 function toggleRec() { E.recording = !E.recording; if (!E.recording) E.odStart = null; $("#rec").classList.toggle("on", E.recording); if (E.recording && !E.playing) play(); draw(); }
 function recordGem(lane) {
@@ -821,7 +1091,7 @@ function updateButtons() {
   if (!E) return;
   $("#undo").disabled = !E.undo.length; $("#redo").disabled = !E.redo.length;
   const dirty = E.dirty;
-  $("#saveEd").disabled = !dirty;
+  $("#saveEd").disabled = !dirty && !E.secDirty;
   // one badge, so the toolbar stays on one line: "rebuild needed" stands for a saved edited chart not built yet
   $("#srcBadge").innerHTML = E.saved && !dirty ? `<span class="badge warn" title="Edited chart saved (songs/${E.folder}/${esc(E.S.chart || "chart.mid")}), but the game files are from the last build">rebuild needed</span>`
     : E.source === "edited" ? `<span class="badge ok" title="songs/${E.folder}/${esc(E.S.chart || "chart.mid")}">edited chart</span>` : `<span class="badge" title="the chart of the last build; saving makes it songs/${E.folder}/chart.mid">automatic chart</span>`;
@@ -874,6 +1144,15 @@ function onDown(e) {
   const [x, y] = local(e), h = hit(x, y);
   e.preventDefault();
   if (h.zone === "strip") { setFocus(h.part.key); return; }
+  if (h.zone === "sec") {
+    if (x < GUT) return;
+    // a section's start edge: drag it along the bar lines (a click on it selects that section)
+    const ei = secEdgeAt(x);
+    if (ei != null) { E.drag = { mode: "secEdge", i: ei, x, orig: E.sections[ei].t, sel: E.secSelT === E.sections[ei].t, undo: secSnapshot(), changed: false }; return; }
+    const i = secAt(s2t(sOf(x)));
+    if (i >= 0) selectSection(i, true); else { E.secSelT = null; renderSecBar(); draw(); }
+    return;
+  }
   if (x < GUT) { if (h.zone === "lane" || h.zone === "head") { E.focus = h.part.key; $("#focus").value = E.focus; renderShapes(); draw(); } return; }
   if (h.zone === "ruler") {
     // an edge of the loop: resize it; else click = seek, drag = mark a new loop
@@ -916,6 +1195,13 @@ function onMove(e) {
     d.made = true; draw(); return;
   }
   if (d.mode === "band") { d.cx = x; d.cy = y; bandSelect(); draw(); return; }
+  if (d.mode === "secEdge") {
+    if (!d.changed && Math.abs(x - d.x) < 4) return;
+    const S = E.sections, i = d.i, lo = i > 0 ? barAfter(S[i - 1].t) : 0, hi = barStart((i + 1 < S.length ? S[i + 1].t : songEndTick()) - 1);
+    const t = Math.max(lo, Math.min(hi, nearestDown(s2t(sOf(x)))));
+    S[i].t = t; if (d.sel) E.secSelT = t;
+    d.changed = t !== d.orig; draw(); return;
+  }
   if (d.mode === "span") {
     // ends: resize (at least the minimum length); body: move. Snapped, and kept between the neighbouring spans.
     const n = d.n, o = d.orig, at = snapT(s2t(sOf(x))), min = d.min;
@@ -956,6 +1242,11 @@ function onUp() {
     draw(); return;
   }
   if (d.mode === "ruler" || d.mode === "loopEdge") { if (d.made) applyLoop(); return; }
+  if (d.mode === "secEdge") {
+    if (!d.changed) { E.sections[d.i].t = d.orig; selectSection(d.i, true); return; }
+    E.undo.push(d.undo); if (E.undo.length > 200) E.undo.shift(); E.redo = [];
+    E.secSuggested = false; E.secState = "mine"; E.secDirty = true; updateButtons(); renderSecBar(); draw(); return;
+  }
   if (d.mode === "band" && d.noAdd && Math.abs(d.cx - d.x) < 4 && Math.abs(d.cy - d.y) < 4) { E.sel = d.base; draw(); return; }
   if (d.mode === "band" && Math.abs(d.cx - d.x) < 4 && Math.abs(d.cy - d.y) < 4) {
     // a click on an empty lane with several gems selected: unselect them (the next click adds a gem)
@@ -1008,6 +1299,11 @@ function setView(v) {
 const cycleView = () => setView(VIEWS[(VIEWS.findIndex(v => v[0] === E.view) + 1) % VIEWS.length][0]);
 function onDbl(e) {
   const [x, y] = local(e), h = hit(x, y);
+  if (h.zone === "sec") {  // a section: select its gems in the selected part
+    const i = x >= GUT ? secAt(s2t(sOf(x))) : -1;
+    if (i >= 0) { const a = E.sections[i].t, b = secEnd(i); E.sel = new Set(gemsOf(focusPart()).filter(n => n.t >= a && n.t < b)); draw(); }
+    return;
+  }
   // double-click a part's title or name: enlarge it (Focus), or back to all parts
   if (h.part && (h.zone === "head" && !spanAt(x, y) || x < GUT)) { setFocus(h.part.key); setView(E.view === "all" ? "focus" : "all"); }
 }
@@ -1251,7 +1547,7 @@ function onKey(e) {
   if (ctrl && k.toLowerCase() === "c") { copy(); return; }
   if (ctrl && k.toLowerCase() === "v") { paste(); return; }
   if (k === "r" || k === "R") { toggleRec(); return; }
-  if (k === "Escape") { if (E.recording) toggleRec(); E.odStart = null; if (E.stamp) { E.stamp = null; renderShapes(); } E.sel.clear(); draw(); return; }
+  if (k === "Escape") { if (E.recording) toggleRec(); E.odStart = null; if (E.stamp) { E.stamp = null; renderShapes(); } if (E.secSelT != null) { E.secSelT = null; renderSecBar(); } E.sel.clear(); draw(); return; }
   if (k === "Delete" || k === "Backspace") {
     e.preventDefault();
     if (!E.sel.size || lockedDiff()) return;
@@ -1332,6 +1628,10 @@ async function save(rebuild) {
       const r = await api("PUT", `/api/chart/${E.folder}`, { midi: E.midi, reduce: E.reduce });
       E.dirty = false; E.source = "edited"; E.S.chart = "chart.mid"; E.saved = true;
       if (!E.ghost && E.hasAuto) loadGhost(); else renderDiff();
+    }
+    if (E.secDirty) {  // sections: songs/<F>/sections.json (not the chart: saving only them keeps an automatic chart automatic)
+      await api("PUT", `/api/sections/${E.folder}`, { sections: E.sections.map(s => ({ at: +t2s(s.t).toFixed(4), name: s.name, ...(s.guess ? { guess: true } : {}) })) });
+      E.secDirty = false;
     }
     updateButtons();
     toast(rebuild ? "Saved; rebuilding the chart…" : "Saved to songs/" + E.folder);

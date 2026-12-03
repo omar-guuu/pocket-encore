@@ -2,6 +2,38 @@
 
 What changed in each version of Pocket Encore. The newest version is first.
 
+## 0.6.3 Beta (2026-12-03)
+
+Easier guitar and bass charting in the chart editor, and Easy / Advanced Edit Mode.
+
+### Chart editor
+- **Sections**: a strip under the time ruler shows the song's sections on bar lines, with a coloured line where each one
+  starts in the parts. The first time you open a chart, sections are suggested from the audio (dashed), with a few
+  names guessed from which tracks play: **Intro?**, **Solo?**, **Outro?** (✓ Keep confirms one).
+  - Click a section to loop it; double-click to select its gems in the selected part; drag its left edge to move it.
+  - Name sections with the song structure parts, in the order they usually come: Intro, Verse, Pre-chorus, Chorus,
+    Post-chorus, Bridge, Middle eight, Solo, Ad lib, Outro, or your own name. Other names count as the same part
+    (Refrain is a Chorus, Coda an Outro). Repeated names are numbered (Chorus 1, Chorus 2), and each part has its colour.
+  - **Split at the playhead**, **Merge with next**, **Remove**, **＋ Section at the playhead** and **Remove all**.
+  - **Copy to…**: chart a section once and copy its gems, bar for bar, into the sections that repeat it (the ones with
+    the same name are ticked for you). Undo brings back what was there.
+  - A **Form** line shows the song's structure, e.g. Intro · Verse · Chorus · Verse · Chorus · Bridge · Chorus · Outro
+    (ABABCB).
+  - Sections are saved with Save in the song's `sections.json`: saving only sections keeps the chart automatic and the
+    song up to date in the game.
+- **Snap → attacks**: new and moved gems land where a note starts in that part's track (a pick, strum, hit or
+  syllable), so guitar and bass gems are easy to place even when the waveform doesn't show it.
+- **Bars** are drawn inside the parts: a line where each bar starts, fainter beat lines, every other bar shaded.
+- **Metronome** (N, in the mixer, with its own volume): a click on every beat, higher on the first beat of a bar.
+- The editor always opens with all four parts shown.
+- Fixed: the chart was about 70 px narrower than its frame until the window was resized.
+
+### Easy and Advanced Edit Mode
+- In Easy Edit Mode, Hard, Medium and Easy are view-only in the chart editor (the build makes them from Expert), and
+  Tempo… is locked. Held drum gems stay available in Easy (the rules button warns).
+- Advanced Edit Mode only: the folder name in Make a new song, and More → Open the song's game files. The Help page lists
+  what each mode shows.
+
 ## 0.6.2 Beta (2026-11-27)
 
 - The full guide (`docs/RBU_CUSTOM_SONGS.md`) now describes the new pages: Settings, Songs, Make a new song, the song

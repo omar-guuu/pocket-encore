@@ -187,7 +187,7 @@ button.small { padding: 1px 7px; font-size: 11px; }
 input.invalid, select.invalid { border-color: var(--bad); box-shadow: 0 0 0 1px var(--bad); }
 
 /* live chart rules */
-/* a toolstrip button ("⚠ 5 rules") that opens the list over the chart: the rules never take room above the chart */
+/* a toolstrip button ("âš  5 rules") that opens the list over the chart: the rules never take room above the chart */
 .rulewrap { position: relative; display: inline-flex; }
 .edbar .grp button.rulesbtn { display: inline-flex; gap: 5px; align-items: center; white-space: nowrap; }
 .rulesbtn.ok { color: var(--ok); }
@@ -348,7 +348,7 @@ a.btn:hover { border-color: var(--accent); }
 .stepper li::before { content: counter(s); width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; background: var(--panel2); border: 1px solid var(--line); font-size: 12px; }
 .stepper li.on { color: var(--text); font-weight: 600; background: var(--panel); }
 .stepper li.on::before { background: var(--primary); border-color: var(--accent); color: var(--text); }
-.stepper li.done::before { content: "✓"; color: var(--ok); border-color: var(--ok-line); }
+.stepper li.done::before { content: "âœ“"; color: var(--ok); border-color: var(--ok-line); }
 .slots { display: grid; gap: 6px; }
 .slot { display: grid; grid-template-columns: 22px 150px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 7px 10px; border-radius: 6px; background: var(--panel2); }
 .slot .f { overflow-wrap: anywhere; font-size: 13px; }
@@ -481,3 +481,11 @@ label.srow.pick input { width: 18px; height: 18px; margin: 0; }
 @media (max-width: 860px) { label.srow.pick, .merge label.srow.pick { grid-template-columns: auto minmax(0, 1fr); } .sharepage .form { grid-template-columns: 1fr; } }
 .mgdrop { font-size: 14px; color: var(--text); margin: 0; }
 .srow .ctl button.small, .srow .ctl a.btn.small, .srow .ctl details.menu summary { padding: 3px 10px; font-size: 12px; }
+/* chart editor: the selected section's tools (the strip is drawn on the canvas, under the ruler) */
+.secbar { display: flex; gap: 6px; flex-wrap: nowrap; align-items: center; margin-bottom: 6px; font-size: 12px; height: 28px; white-space: nowrap; overflow: hidden; }
+.secbar > * { flex: none; }
+.secbar .note { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.secbar input { width: 130px; padding: 3px 6px; }
+.seclist { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; max-height: 50vh; overflow: auto; }
+.seclist label { display: flex; gap: 6px; align-items: baseline; }
+.secform { height: 20px; margin-top: -6px; }
