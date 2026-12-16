@@ -155,7 +155,7 @@ Our scripts (`rbu-tools\scripts`), in pipeline order:
 | chart | `align.js` | plain MIDI: finds the start offset and tempo against the drum stem |
 | chart | `stemchart.py` | no MIDI: transcribes the stems (tempo, downbeat, drums kick/snare/hi-hat/crash, bass and guitar notes) into a plain MIDI for autochart |
 | chart | `autochart.py` | plain MIDI → Rock Band chart (lanes, chords, sustains, overdrive, solos, intro) |
-| chart | `vocalchart.js` | vocal notes from the vocal stem (rap/spoken parts) |
+| chart | `vocalchart.py` | vocal notes from the vocal stem (songs charted from stems, rap/spoken parts; replaced `vocalchart.js`) |
 | chart | `reduce.py` | Hard/Medium/Easy from Expert, like the official charts |
 | chart | `chartimport.py` | REAPER/RB MIDI → 480 ticks per beat, PART KEYS → vocals |
 | chart | `beatmatch.js` | `.rbu` + donor → `BEATMATCH.STR.EDAT` (song end, music stop, ATM hash, solos); `verify` |
@@ -241,7 +241,7 @@ stand in plain words, with one button for the next step. Nothing on the memory s
   spans), **ticks** play a click on its gems to check sync, and keys **1–4** add a gem in that lane at the playhead,
   also while playing (**Record** / R starts playback in record mode; clicking a highway lane does the same).
   The toolbar groups Playback (play, start, loop, record, time, speed), View (part, difficulty, **All / Focus /
-  Only**, zoom) and Edit (snap, Overdrive, Solo, undo/redo, Tempo…), then the rules button, the controller and Save.
+  Only**, zoom) and Edit (snap, Overdrive, Solo, undo/redo, Tempo & time signature…), then the rules button, the controller and Save.
   **Focus** (F, or double-click a part's name) enlarges the selected part and shrinks the others to thin strips (click
   one to switch); **Only** shows it alone.
   Edit gems: add, move, change length (hold), delete, copy/paste, overdrive phrase (**Overdrive** / O) and solo
@@ -254,7 +254,7 @@ stand in plain words, with one button for the next step. Nothing on the memory s
     playhead inside the old loop it turns that loop on again; with gems selected it loops their bars. Drag along the
     time ruler to mark a loop, and drag its edges to change it.
   - **Bars and metronome**: every bar is drawn inside the parts (a stronger line where it starts, beat lines, every
-    other bar shaded). **Metronome** (N, in the mixer, own volume) clicks every beat of the tempo map, higher on the
+    other bar shaded). **Metronome** (N, in the mixer, own volume) clicks every beat of the chart's tempo and time signature, higher on the
     first beat of a bar.
   - **Snap → attacks**: new and moved gems land where a note starts in that part's track (a pick, strum, hit or
     syllable) within 60 ms, else on the 1/4 grid; small marks along each part's bottom show the attacks.
@@ -284,8 +284,9 @@ stand in plain words, with one button for the next step. Nothing on the memory s
     density above the official 90th percentile, overdrive phrases too close, solos too short, too many or overlapping
     another part's. **go** jumps to the spot; × dismisses one warning for this song (**Dismiss all** / **Show
     dismissed**). Nothing is ever blocked.
-  - **Tempo…** (Advanced Edit Mode only; 🔒 in Easy): set a constant BPM from a first beat (for songs with a steady beat whose grid is off) or shift every gem
-    by some ms against the audio. Both keep every gem, phrase and solo at its time in seconds; only the grid moves.
+  - **Tempo & time signature…** (Advanced Edit Mode only; 🔒 in Easy): set a constant BPM from a first beat (for songs with a steady beat whose grid is off;
+    it replaces every tempo and time signature change with one tempo in 4/4) or shift every gem by some ms against the audio. Both keep every gem,
+    phrase and solo at its time in seconds; only the grid moves.
   - The editor starts from the last build's chart (`reaper\<FOLDER>\<FOLDER>_auto.mid`). Saving writes
     `songs\<FOLDER>\chart.mid` (the old one becomes `chart.mid.bak`) and sets `"chart": "chart.mid"`, so the
     automatic chart is no longer made; **Save + rebuild** also rebuilds the chart. "Easy, Medium and Hard are made from
@@ -407,30 +408,46 @@ What it does:
     Clone Hero or Fortnite Festival chart): goes straight to mid2rbu (PitchedVocals on). Overdrive (note 116) and
     solos (note 103) come from the MIDI.
   - **No MIDI at all** (leave out `"midi"`): `stemchart.py` transcribes the stems into a plain MIDI, then the
-    plain-MIDI path below runs on it (vocals from the vocal stem). It finds one fixed tempo and the downbeat from
-    the drum stem (a tempo under 100 BPM is doubled when the double fits as well) and checks every 16th note:
-    drums by band (kick 30–120 Hz; snare 150–400 Hz + 1.5–5 kHz where the kick is quiet; cymbals 6–16 kHz, crash
-    when the highs still ring 0.25 s later), bass by YIN pitch with a new note on an attack or a pitch change,
+    plain-MIDI path below runs on it (vocals from the vocal stem). It finds the tempo and time signature (below) and
+    checks every 16th note: drums with `drumhits.py` (FINDINGS §41: onsets in the kick 40–140 Hz, snare-body
+    180–1300 Hz and cymbal 5–16 kHz ranges, each judged against its own level; snare where the body leads the kick
+    and isn't just a hi-hat, kick where the low end leads, crash when the highs still ring 0.25 s later; the kick's
+    MIDI velocity says how sure it is), bass by YIN pitch with a new note on an attack or a pitch change (a note
+    whose pitch can't be read keeps its place, and a beat without a note while the bass still sounds takes the next
+    softer attack: no holes in the bass, FINDINGS §47),
     guitar by harmonic pitch with power chords when the fifth's own partials (1.5/4.5/7.5 x the root) are there;
     octave errors are folded back. (Miracle Man: guitar chords 4 % -> 18 % of Expert, in every section.)
     Onset strength ignores spectrum bins more than 60 dB under the band's loudest, so faint bleed (and the step from
     a lead-in's digital silence into it) doesn't count as an attack.
-    It prints a drum grid per bar to check, and warns when the beat drifts (the song then needs a tempo map,
-    not supported yet). `"autochart": { "bpm": 140 }` forces the tempo. Needs a drums stem.
+    **Tempo and time signature** come from `beats.py` (FINDINGS §40): every beat (the tempo may change along the song) and
+    every bar start (bars of 2-7 beats, 4 preferred). The MIDI gets a tempo change per bar and a time signature change
+    wherever the bar length changes; `autochart.py --tempo-map` keeps them. Notes are looked for on 16ths, or 32nds under
+    100 BPM. **Triplet feel** (FINDINGS §42): when the drums play on the thirds of the beat far more than on its
+    quarters and the snare stays on the beats, each beat is split in 3 (6 when slow) and written as a dotted quarter
+    in 6/8, 9/8 or 12/8, as the official charts write The Kill (the build log says "triplet feel"; the count-in clicks
+    on the dotted quarters). When the snare is on the thirds instead, the beat found was 1.5 real beats and the song is
+    tracked again at 1.5x the tempo (Sin Wagon 97 -> 144, Wake Up Dead 113 -> 163 BPM).
+    It prints a drum grid per bar (with its time signature and tempo) to check. `"autochart": { "bpm": 140 }`
+    keeps the tempo near that value (for a song where the detection picks half or double). Needs a drums stem.
     First song: Miracle Man (Fadr stems, 140 BPM, no drift).
   - **Plain MIDI** (a transcription with one track per instrument): `midiinfo.py` lists the tracks, `align.js` finds
     where the MIDI starts in the audio and the real tempo, from the kick/snare hits and the drum stem. Among
     near-equal whole-beat shifts it keeps those that put no MIDI drum note where the drum stem is silent, then
     picks the one whose last drum note lands on the stem's last strong hit (if one matches within 0.15 s) or else
     the best score; it stops with "ambiguous" if it still can't tell (Push It: 9.183 s by the ending;
-    Handlebars: 6.767 s, the 0 s shift would put 18 notes in the silent intro). Then `autochart.py` writes the Rock Band-format MIDI (overdrive every 6 bars,
+    Handlebars: 6.767 s, the 0 s shift would put 18 notes in the silent intro). `partsync.py` then checks the other
+    parts against their own stems: a transcription can have its drums on time and its bass or vocals a little late
+    (Push It: bass 16 ms, vocals 30 ms); a part that is steadily off moves by that much (FINDINGS §48; the build log
+    says which; `"autochart": { "partSync": false }` turns it off). Then `autochart.py` writes the Rock Band-format MIDI (overdrive every 6 bars,
     intro notes from the audio, lower difficulties from Expert as below). Options under `"autochart"`: `offset`, `bpm` (skip the alignment), track
     indices `drums`, `bass`, `guitar`, `vocals` (defaults 1, 3, 2, 4; see midiinfo's track list), `odEvery`,
     `odFirst`, `odBars`, `introStart`, `intro`.
     - A part can come from several tracks: `"guitar": "0,4"` = track 0 until track 4's first note, then track 4.
     - `"vocalsFromStem": true`: vocal notes from the vocals stem instead of a MIDI track (rapped or spoken vocals).
-      `vocalchart.js` finds the syllables (level rises), gives each a length, and picks the lane from the
-      syllable's pitch compared with the syllables around it; autochart puts them on the 16th-note grid.
+      `vocalchart.py` finds the syllables (a level rise after a gap, or a change in the sound: the next syllable of a
+      legato line; FINDINGS §49), gives each a length, and picks the lane from the syllable's pitch compared with
+      the syllables around it; autochart puts each syllable where it is sung (official vocal gems are not on a grid).
+      Held vocal notes follow the song's **vocal style** (`vocalstyle.py`: Rock and Punk about 14 %, Grunge 30 %).
       Breaths and background sounds are dropped (since 2026-11-10; `--keep-all` turns it off): a syllable more than
       15 dB under the lead voice around it, or one with no clear pitch that is short (< 0.15 s) or 6 dB under it
       (Miracle Man: 42 of 233 dropped).
@@ -438,24 +455,45 @@ What it does:
       in audio seconds, up to 4 per part. autochart writes note 103 on that part; the solo takes the notes from
       `start` up to just before `end` (end it a little before the next section's first note). A solo that
       runs past the part's last gem is ended on that gem (mid2rbu silently drops a solo with no gem at or after its end).
-  - **Lanes (autochart, like the official charts, FINDINGS §29):** drums: kick on the right lane, snare on the second,
-    hi-hat/ride alternating the first and third lanes in busy runs (two hands instead of a wall of one colour),
-    crash on the first; at most 2 gems at once (kick+cymbal on 1 and 3, kick+snare); tambourine/cowbell/shakers only
-    stand in where a bar has no cymbal. Guitar/bass/vocals: lanes follow the melody (higher = further right, bigger
-    jump = more lanes), a repeated note bounces between two lanes, never more than 2-3 gems in a row on one lane.
+  - **Lanes (autochart, like the official charts, FINDINGS §29, §41, §43):** drums, in the layout most official
+    songs use: hi-hat/ride on the first lane, snare on the second, kick on the third, crash on the fourth. The kick
+    and the snare carry the rhythm and always get their own gem; a cymbal hit together with them is left out, except
+    a crash on a beat and any cymbal on the bar's first beat (then a chord, one lane per thumb: kick + first lane,
+    snare + fourth). Cymbals alone keep the time between kicks and snares (two hands, first and fourth lane in turn,
+    when faster than 8ths); fast snare runs alternate the second and third lanes; at most 2 gems at once;
+    tambourine/cowbell/shakers only stand in where a bar has no cymbal. Which hits become gems: snare always, kick on
+    the beats always, kicks elsewhere only when strong (a weaker one keeps its time on the hi-hat lane); between the
+    8ths only strong kicks and snares (more come back in styles that use them, see below), except in a snare roll (4 or more snares a 16th apart, alone in their beat)
+    and in a fill: the last 2 beats of a bar when the
+    drummer plays clearly more there than in the rest of the bar (short fills at the end of a bar; a steady 16th
+    shaker or hi-hat stays out). **Style by genre** (FINDINGS §44, `drumstyle.py`): the drums lean toward what the
+    official charts of the song's genre (song.json "genre") do at its tempo: how much detail between the 8ths and how
+    often a cymbal joins a kick or snare (Classic Rock about a third of the gems are chords, Rock about an eighth;
+    Nu-Metal and Metal keep more 16ths, Pop-Rock fewer). Genres with fewer than 5 official songs borrow the closest
+    style (Glam/Southern Rock/Blues/Country -> Classic Rock, Indie Rock/Emo -> Alternative, Fusion/Jazz -> Prog,
+    Novelty/Urban -> Pop-Rock); the build log prints the style used. Expert drum gems may be 90 ms apart (official charts go that close;
+    the other parts keep 125 ms). Guitar/bass/vocals: lanes follow the melody (higher = further right, bigger
+    jump = more lanes; guitar: a semitone 1 lane, up to a fourth 2, beyond 3; bass and vocals: up to a tone 1, up to a
+    fifth 2), a repeated note bounces between two lanes, never more than 2-3 gems in a row on one lane.
     Thumbs: red/yellow are the left thumb, blue/green the right. A repeated note bounces to a lane on the other
     thumb, and fast alternations (gems 250 ms or less apart) never stay on one thumb for more than 2 changes: every
     other gem moves to the other thumb (red/yellow → red/green, yellow/blue…), like the official charts (FINDINGS §29).
   - **Chords and held notes (autochart, FINDINGS §30):** guitar onsets with 2+ notes in the MIDI (power chords,
-    octaves) become two-gem chords on beats, long notes and chord changes; the rest play the root. How many follows
-    the music: 0.8 × the share of the source's onsets that are chords, between 25 and 45 % of the gems (official
-    4–49 %, median 19 %). Stem transcriptions only hear clear power chords, so for them set the share by hand:
+    octaves) become two-gem chords on beats, long notes and chord changes; the rest play the root. How many: the
+    song's **guitar style** (FINDINGS §45, `guitarstyle.py`, from song.json "genre" like the drums): the official
+    guitar charts' chord share for that genre (Alternative, Pop-Rock, Classic Rock about 26 %; Metal, Rock, Nu-Metal
+    11-13 %); without a genre 0.8 × the share of the source's onsets that are chords, between 25 and 45 %. To set it
+    by hand:
     `"autochart": { "chords": 0.35 }` (Pocket Encore: Song info → Advanced settings → Guitar chords (%)); if too few chords were detected,
     the strongest single notes (downbeats, beat 3, held notes) become chords. Expert also gets about one 3-gem chord
     per 200 gems on the biggest accents (a downbeat chord that is held or comes after a pause): blue + green + one
     left lane, as in the official charts; Hard and lower turn them into 2-gem chords. Shapes: fifths skip a lane (1+3, 2+4), thirds/fourths are adjacent, octaves on the
-    low lane 1+4; never the two left lanes. Bass gets no chords (official ~0 %). Bass/guitar hold a gem only when the
-    MIDI note lasts a beat or more, at most 15 % of the gems (the longest), and the tail ends 1/16 (Expert/Hard),
+    low lane 1+4; never the two left lanes. Bass gets no chords (official ~0 %). Guitar holds the longest notes of
+    half a beat or more with room after them, up to its style's share (official medians: Grunge 12 %, Classic Rock
+    10 %, Prog 9 %, most others 3-7 %); bass does the same with its **bass style** (FINDINGS §46, `bassstyle.py`:
+    Grunge and Classic Rock about 12 %, Metal 2 %; Metal, Punk and Pop-Rock bass also jumps 2+ lanes more often);
+    without a genre, bass holds a gem only when the MIDI note lasts a beat or more, at most 15 % of the gems (the
+    longest). The tail ends 1/16 (Expert/Hard),
     3/16 (Medium) or 1/4 note (Easy) before the next gem (rules from the Rock Band Network guides, as summarised by
     rockbandcustomsblog.wordpress.com). Hard and Medium keep the strongest chords up to 1.16× / 0.73× Expert's chord share (at most 55 %), as the
     official charts do; Easy never has more than 4 gems
@@ -604,7 +642,7 @@ Push It −14.1 LUFS, peak −0.2 dBFS; Handlebars −14.1 LUFS, peak +0.1 dBFS 
 | Song folders registered | 300 (57 DLC + 188 customs = 245, fine) | dlc_scan_music_dir |
 | Name pool | ~19.6 KB free; a custom uses ≤ 48 bytes | JB +0x1756c, 0x6000 bytes |
 | Folder name | `Z` + up to 46 A–Z/0–9 | mkjukebox (the record id is the CRC-32 of the name) |
-| Chart section size | up to 0x181800 (largest official) | beatmatch.js |
+| Chart section size | up to 0x181800 (largest official) | beatmatch.js, band.js (grow a section by 64 KB when its free space runs out) |
 
 Removing official DLC doesn't free a slot: the database still lists all 112 official songs (missing ones are just not shown).
 
@@ -758,10 +796,18 @@ when every track has passed its end (the lanes hide).
 
 ## 9. Open questions / next steps
 
+- TODO (important, added 2026-12-16; not started, don't build yet): **modular chart builders**, one module per
+  instrument (drums, bass, guitar, vocals), so the logic that analyzes and charts each instrument can be swapped
+  without touching the others, and the module for each instrument can be chosen in the app's Settings. Today the
+  logic is spread over shared scripts: drums in `drumhits.py` + `autochart.onsets_from_drums`, bass and guitar in
+  `stemchart.pitched_notes` + `autochart.onsets_from_pitched`, vocals in `vocalchart.py` (from the stem) or
+  autochart (from a MIDI); tempo/meter (`beats.py`) and Hard/Medium/Easy (`reduce.py`) are shared by all.
+  Each module would take the song's stems or MIDI track plus the shared beat grid, and return Expert gems; the
+  current logic becomes the default module of each instrument, and new ones can be tried side by side.
 - Done (decided 2026-11-27): the Easy Edit / Advanced Edit split. Advanced only: Effects & Band Anims singer mic
   changes and guitarist/bassist clips; Song info → Advanced settings (lead-in, stars scale, preview, guitar chords,
   loudness); the song.json tab; the tool paths in Settings; on the Chart tab, editing Hard/Medium/Easy by hand (the
-  "made from Expert" checkbox; in Easy they are view-only) and Tempo…; the folder name in Make a new song; More → Open
+  "made from Expert" checkbox; in Easy they are view-only) and Tempo & time signature…; the folder name in Make a new song; More → Open
   the song's game files. Everything else is Easy, held drum gems included (the rules button warns). The full table is
   on the Help page (Easy and Advanced Edit Mode).
 - Done (2026-12-03): easier guitar and bass charting: snap to attacks, bars drawn in the parts, metronome, the

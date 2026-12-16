@@ -1,25 +1,35 @@
 """Transcribes stems into a plain MIDI for autochart.py when a song has no MIDI (charting from stems alone).
 
-    python stemchart.py <out.mid> --drums drums.wav [--bass bass.wav] [--guitar guitar.wav] [--bpm 140] [--report]
+    python stemchart.py <out.mid> --drums drums.wav [--bass bass.wav] [--guitar guitar.wav] [--fill fill.wav]
+                        [--bpm 140] [--report]
 
-Prints  STEMCHART {"offset": s, "bpm": x, ...}  = the audio time of MIDI tick 0 and the tempo, for autochart.
+Prints  STEMCHART {"offset": s, "bpm": x, ...}  = the audio time of MIDI tick 0 and the median tempo, for autochart.
 
 How:
-- Tempo and beat phase: comb search (70-180 BPM) over the drum stem's onset strength (spectral flux); one fixed
-  tempo for the whole song (the drift is printed: more than ~20 ms means the song needs a tempo map).
-- Downbeat: the beat (of 4) where the kick is strongest. MIDI tick 0 = the first downbeat after 0.5 s.
-- Every 16th note of the grid is checked:
-  - drums: kick = onset in 30-120 Hz, snare = 150-400 Hz body + 1.5-5 kHz crack, cymbals = 6-16 kHz;
-    a cymbal whose highs still ring 0.25 s later is a crash (49), otherwise a hi-hat (42). GM notes 36/38/42/49.
-  - bass / guitar: onset in the stem's band, pitch from the harmonic spectrum (lowest strong fundamental),
+- Tempo and time signature: beats.py finds every beat and where each bar starts (the tempo may change along the
+  song, and bars may have 2-7 beats). The MIDI gets one tempo change per bar (its beats evenly spaced) and a time
+  signature change wherever the bar length changes. MIDI tick 0 = the first bar start after 0.5 s. --bpm keeps
+  the tempo near that value (for songs where the detection picks half or double).
+- Triplet feel (beats.py: the drums play on the thirds of the beat): each beat is a dotted quarter (720 ticks) and
+  the bars are 6/8, 9/8, 12/8..., the way the official charts write The Kill; the grid splits the beat in 6 (in 3
+  when a beat is shorter than 0.45 s). In the stems' report "bpm" is then the MIDI's quarter-note tempo (1.5x).
+- Every 16th note of the grid (each beat split in four) is checked:
+  - drums (drumhits.py): onsets in the kick, snare-body and cymbal ranges, each judged against its own level, told
+    apart by which range leads; GM notes 36 (velocity 110 strong kick, 80 kick, 30 maybe a kick), 38, 42, 49
+    (crash: its highs still ring 0.25 s later). autochart.py decides which hits become gems.
+  - bass / guitar: onset in the stem's band, pitch from the harmonic spectrum (lowest strong fundamental); bass keeps
+    notes whose pitch can't be read and fills a beat without a note while it still sounds (softer attacks),
     length = until the next onset or until the level drops to a quarter; guitar adds the fifth (power chord) when
     it is clearly there.
 - Thresholds are relative to each stem's own level (AI-separated stems leak into each other, so a fixed threshold
   would turn bleed into notes).
 Tracks: 1 drums, 2 guitar, 3 bass (autochart's defaults); vocals come from the vocal stem (vocalchart.js)."""
-import argparse, json, math, sys, wave
+import argparse, json, math, os, sys, wave
 import numpy as np
 import mido
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # mksong runs python -I
+import beats as beats_mod
+import drumhits
 
 SR, HOP, NFFT = 44100, 441, 2048
 FPS = SR / HOP
@@ -175,10 +185,23 @@ def power_chord(x, t, midi_note, thr=0.45):
     return fifth >= thr * root
 
 
-def pitched_notes(x, grid, lo_hz, hi_hz, band, rel=0.2, chords=False, mono=False):
+# where a note's pitch is read, after its grid point: past the pick or pluck, when the pitch has settled. The grid
+# sits on the beats as detected (beats.py), a few ms before the official charts' notes.
+PITCH_AT = 0.045
+
+
+# bass gaps (FINDINGS §47): once FILL_BEAT/4 of a beat passes without a note while the bass still sounds, attacks down to
+# FILL_REL x the threshold count too
+FILL_REL, FILL_BEAT = 0.7, 4
+
+
+def pitched_notes(x, grid, lo_hz, hi_hz, band, rel=0.2, chords=False, mono=False, fill=False, beat_steps=4):
     """Notes on the 16th grid: a new note where the stem attacks (onset strength over rel x its 95th percentile and a
     local peak) or where the pitch moves by a semitone or more while it keeps sounding (AI-separated bass has soft
-    attacks, so the pitch change is often the only sign of a new note)."""
+    attacks, so the pitch change is often the only sign of a new note).
+    fill (bass): a note whose pitch can't be read keeps its place (harmonic estimate, else the nearest pitch read in
+    the same stretch of sound), and softer attacks count after a beat without a note, so the bass has no holes while
+    it sounds; beat_steps = grid points per beat."""
     S, f = stft(x, 4096)
     on = flux(S, f, *band)
     lev = energy(S, f, lo_hz, hi_hz * 4)
@@ -189,10 +212,29 @@ def pitched_notes(x, grid, lo_hz, hi_hz, band, rel=0.2, chords=False, mono=False
     pitch = []
     for t in grid:
         if mono:
-            hz = yin(x, t + 0.03, lo_hz, hi_hz)
+            hz = yin(x, t + PITCH_AT, lo_hz, hi_hz)
         else:
-            hz, _ = f0_of(S, f, min(int((t + 0.04) * FPS), len(S) - 1), lo_hz, hi_hz)
+            hz, _ = f0_of(S, f, min(int((t + PITCH_AT + 0.01) * FPS), len(S) - 1), lo_hz, hi_hz)
         pitch.append(midi_of(hz) if hz else None)
+    if fill:
+        # the bass never really stops (FINDINGS §47): a note whose pitch YIN can't read (very low or distorted bass)
+        # takes the harmonic estimate, else the nearest pitch read in the same stretch of sound, instead of being lost
+        for i, t in enumerate(grid):
+            if act[i] and pitch[i] is None:
+                hz, _ = f0_of(S, f, min(int((t + PITCH_AT + 0.01) * FPS), len(S) - 1), lo_hz, hi_hz)
+                pitch[i] = midi_of(hz) if hz else None
+        i = 0
+        while i < len(grid):
+            if not act[i]:
+                i += 1; continue
+            j = i
+            while j + 1 < len(grid) and act[j + 1]:
+                j += 1
+            known = [k for k in range(i, j + 1) if pitch[k] is not None]
+            for k in range(i, j + 1):
+                if pitch[k] is None and known:
+                    pitch[k] = pitch[min(known, key=lambda q: abs(q - k))]
+            i = j + 1
     hits = []
     for i in range(len(grid)):
         if not act[i] or pitch[i] is None:
@@ -202,11 +244,14 @@ def pitched_notes(x, grid, lo_hz, hi_hz, band, rel=0.2, chords=False, mono=False
         start = i == 0 or not act[i - 1]
         if attack or moved or start:
             hits.append(i)
+        elif (fill and act[i] and vals[i] >= FILL_REL * thr and (not hits or i - hits[-1] >= beat_steps * FILL_BEAT // 4)
+              and vals[i] >= 0.6 * max(vals[max(0, i - 1)], vals[min(len(vals) - 1, i + 1)])):
+            hits.append(i)  # a softer attack after a beat without a note, while the bass still sounds
     ps = fold([pitch[i] for i in hits])
     out = []
     for k, i in enumerate(hits):
         t = grid[i]
-        fr = min(int((t + 0.04) * FPS), len(S) - 1)
+        fr = min(int((t + PITCH_AT + 0.01) * FPS), len(S) - 1)
         nxt = grid[hits[k + 1]] if k + 1 < len(hits) else grid[i] + 0.5
         e0, end = lev[fr], t
         while end < nxt and lev[min(int(end * FPS), len(lev) - 1)] > 0.25 * e0:
@@ -225,98 +270,130 @@ def main():
     ap.add_argument("--drums", required=True)
     ap.add_argument("--bass")
     ap.add_argument("--guitar")
+    ap.add_argument("--fill")
     ap.add_argument("--bpm", type=float)
     ap.add_argument("--report", action="store_true")
     a = ap.parse_args()
 
     d = read_wav(a.drums)
-    S, f = stft(d)
-    allflux = flux(S, f, 30, 16000)
-    bpm, ph = tempo_phase(allflux, a.bpm)
+    wavs = {"drums": d}
+    for k in ("bass", "guitar", "fill"):
+        if getattr(a, k): wavs[k] = read_wav(getattr(a, k))
+    R = beats_mod.detect(wavs, bpm=a.bpm)
+    bts, bars = np.array(R["beats"]), R["bars"]
+    trip = R.get("split") == 3
+    BT = TPB * 3 // 2 if trip else TPB  # MIDI ticks per beat: a dotted quarter in a triplet feel
+    # smooth out single misplaced beats: each beat on a straight line fitted through its 5-beat neighbourhood
+    sm = bts.copy()
+    for i in range(2, len(bts) - 2):
+        k = np.arange(i - 2, i + 3); c = np.polyfit(k, bts[k], 1); sm[i] = c[0] * i + c[1]
+    bts = sm
+    # tick 0 = the first bar start after 0.5 s; each bar's beats evenly spaced (one tempo per bar)
+    k0 = next((i for i, (b, _) in enumerate(bars) if bts[b] >= 0.5), 0)
+    bars = [(b, l) for b, l in bars[k0:] if b + l < len(bts)]
+    t0 = bts[bars[0][0]]
+    # one tempo for as many whole bars as it fits within 15 ms (a steady song keeps one tempo, like the official
+    # charts); a new tempo starts where the song speeds up or slows down
+    segs, p, pt = [], bars[0][0], t0
+    ends = [b + l for b, l in bars]
+    k = 0
+    while k < len(ends):
+        best, j = None, k
+        while j < len(ends):
+            q = ends[j]; i = np.arange(p + 1, q + 1); x = i - p
+            slope = float(np.dot(bts[i] - pt, x) / np.dot(x, x))
+            if np.max(np.abs(bts[i] - (pt + slope * x))) > 0.015 and best is not None: break
+            best = (q, slope); j += 1
+        q, slope = best
+        segs.append((p, pt, slope)); pt = pt + slope * (q - p); p = q; k = j
+    even = []
+    for (sa, ta, sl), nxt in zip(segs, [x[0] for x in segs[1:]] + [p]):
+        even += [ta + sl * i for i in range(nxt - sa)]
+    end_s = len(d) / SR
+    step = segs[-1][2]
+    even.append(pt)
+    while even[-1] < end_s + 2: even.append(even[-1] + step)
+    even = np.array(even)
+    seg_starts = {sa - bars[0][0] for sa, _, _ in segs}
+    dr = max(abs(bts[i] - even[np.argmin(np.abs(even - bts[i]))]) for i in range(len(bts)) if t0 <= bts[i] <= even[-1])
+    bpm = float(60 / np.median(np.diff(even)))
     beat = 60 / bpm
-    dr = drift(allflux, bpm, ph)
-    kick, snare, cym = flux(S, f, 30, 120), flux(S, f, 150, 400) + 0.5 * flux(S, f, 1500, 5000), flux(S, f, 6000, 16000)
-    hi_e = energy(S, f, 6000, 16000)
-    nb = int((len(d) / SR - ph) / beat)
-    kb = [np.mean([peak(kick, ph + b * beat) for b in range(m, nb, 4)]) for m in range(4)]
-    down = int(np.argmax(kb))
-    t0 = ph + down * beat
-    while t0 < 0.5:
-        t0 += 4 * beat
-    sixteenth = beat / 4
-    grid = [t0 + k * sixteenth for k in range(int((len(d) / SR - t0) / sixteenth))]
-    tick = lambda t: int(round((t - t0) / beat * TPB))
+    # notes are looked for on a grid of 16ths, or 32nds in slow songs (under 100 BPM, a 16th is longer than 150 ms
+    # and fast parts play 32nds: official charts at 79 BPM have bass notes 95 ms apart); in a triplet feel 6 per beat
+    # (3 when a beat is shorter than 0.45 s)
+    sub = (6 if beat > 0.45 else 3) if trip else 8 if beat > 0.6 else 4
+    grid = [e + q * (n - e) / sub for e, n in zip(even, even[1:]) for q in range(sub) if e + q * (n - e) / sub < end_s]
+    tick = lambda t: int(round(np.interp(t, even, np.arange(len(even)) * BT)))
+    sig = lambda l: (3 * l, 8) if trip else (l, 4)
 
-    # drums
-    lev = energy(S, f, 30, 16000)
-    active = lev > 1e-4 * lev.max()
-    def hits(env, rel):
-        v = np.array([peak(env, t, 0.025) for t in grid])
-        act = np.array([active[min(int(t * FPS), len(active) - 1)] for t in grid])
-        thr = rel * (np.percentile(v[act], 95) if act.any() else 1)
-        return v >= thr, v
-    K, kv = hits(kick, 0.40)
-    Sn, sv = hits(snare, 0.45)
-    C, cv = hits(cym, 0.40)
-    kref = np.percentile(kv, 95)
-    cref = np.percentile(cv, 95)
-    drums, rings = [], []
-    for i, t in enumerate(grid):
-        if K[i]:
-            drums.append((t, 36))
-        # the kick's energy reaches the snare's low band: a snare counts only where the kick is quiet
-        if Sn[i] and kv[i] < 0.4 * kref:
-            drums.append((t, 38))
-        if C[i]:
-            fr = int(t * FPS)
-            ring = hi_e[min(fr + int(0.25 * FPS), len(hi_e) - 1)] / (hi_e[min(fr + 2, len(hi_e) - 1)] + 1e-12)
-            rings.append(ring)
-            crash = ring > 0.6 and cv[i] >= 0.8 * cref and (K[i] or Sn[i])
-            drums.append((t, 49 if crash else 42))
+    # drums: kick / snare / hi-hat / crash hits on the grid (drumhits.py); the kick's velocity says how sure it is
+    drums = [(grid[j], n, v) for j, n, v in drumhits.notes(drumhits.detect(d, grid))]
 
     parts = {}
     if a.guitar:
-        parts["guitar"] = pitched_notes(read_wav(a.guitar), grid, 70, 700, (200, 4000), 0.3, chords=True)
+        parts["guitar"] = pitched_notes(wavs["guitar"], grid, 70, 700, (200, 4000), 0.3, chords=True)
     if a.bass:
-        parts["bass"] = pitched_notes(read_wav(a.bass), grid, 35, 300, (40, 1000), 0.2, mono=True)
+        parts["bass"] = pitched_notes(wavs["bass"], grid, 35, 300, (40, 1000), 0.2, mono=True, fill=True, beat_steps=sub)
 
     m = mido.MidiFile(type=1, ticks_per_beat=TPB)
-    m.tracks.append(mido.MidiTrack([mido.MetaMessage("track_name", name="stemchart", time=0),
-                                    mido.MetaMessage("time_signature", numerator=4, denominator=4, time=0),
-                                    mido.MetaMessage("set_tempo", tempo=mido.bpm2tempo(bpm), time=0),
-                                    mido.MetaMessage("end_of_track", time=0)]))
+    # tempo and time signature: one tempo per bar, a time signature wherever the bar length changes
+    conductor, now, cur_l, pos, last_us = [mido.MetaMessage("track_name", name="stemchart", time=0)], 0, None, 0, None
+    for b, l in bars:
+        tk = pos * BT
+        us = int(round((even[pos + 1] - even[pos]) * 1e6 * TPB / BT)) if pos in seg_starts else last_us
+        if l != cur_l:
+            num, den = sig(l)
+            conductor.append(mido.MetaMessage("time_signature", numerator=num, denominator=den, time=tk - now)); now = tk; cur_l = l
+        if us != last_us:
+            conductor.append(mido.MetaMessage("set_tempo", tempo=us, time=tk - now)); now = tk; last_us = us
+        pos += l
+    us = int(round(step * 1e6 * TPB / BT))
+    if us != last_us: conductor.append(mido.MetaMessage("set_tempo", tempo=us, time=pos * BT - now)); now = pos * BT
+    conductor.append(mido.MetaMessage("end_of_track", time=0))
+    m.tracks.append(mido.MidiTrack(conductor))
+    sigs = {}
+    for _, l in bars: sigs["%d/%d" % sig(l)] = sigs.get("%d/%d" % sig(l), 0) + 1
     def track(name, ev, ch):
         msgs = []
         for t, dur, notes in ev:
             for n in notes:
-                msgs.append((tick(t), 1, mido.Message("note_on", note=n, velocity=100, channel=ch)))
-                msgs.append((tick(t) + max(30, int(dur / beat * TPB)), 0, mido.Message("note_off", note=n, velocity=0, channel=ch)))
+                n, vel = n if isinstance(n, tuple) else (n, 100)
+                msgs.append((tick(t), 1, mido.Message("note_on", note=n, velocity=vel, channel=ch)))
+                msgs.append((tick(t) + max(30, int(dur / beat * BT)), 0, mido.Message("note_off", note=n, velocity=0, channel=ch)))
         tr = mido.MidiTrack([mido.MetaMessage("track_name", name=name, time=0)])
         now = 0
         for tk, _, msg in sorted(msgs, key=lambda e: (e[0], e[1])):
             tr.append(msg.copy(time=tk - now)); now = tk
         tr.append(mido.MetaMessage("end_of_track", time=0))
         m.tracks.append(tr)
-    track("drums", [(t, 0.06, [n]) for t, n in drums], 9)
+    track("drums", [(t, 0.06, [(n, v)]) for t, n, v in drums], 9)
     track("guitar", parts.get("guitar", []), 0)
     track("bass", parts.get("bass", []), 1)
     track("vocals", [], 2)
     m.save(a.out)
 
-    info = {"offset": round(t0, 4), "bpm": round(bpm, 3), "drift_s": round(dr, 3), "downbeat": down,
-            "crashes": sum(1 for _, n in drums if n == 49),
+    q = BT / TPB  # MIDI tempo (quarter notes) = beats x 1.5 in a triplet feel
+    info = {"offset": round(float(t0), 4), "bpm": round(bpm * q, 3), "drift_s": round(float(dr), 3), "tempo_map": True,
+            "feel": "triplet" if trip else "straight", "beat_bpm": round(bpm, 3),
+            "tempo_changes": sum(1 for x in conductor if x.type == "set_tempo"), "time_signatures": sigs,
+            "bpm_range": [round(float(60 / np.max(np.diff(even)) * q), 1), round(float(60 / np.min(np.diff(even)) * q), 1)],
+            "crashes": sum(1 for _, n, _ in drums if n == 49),
             "drums": len(drums), "guitar": len(parts.get("guitar", [])), "bass": len(parts.get("bass", []))}
     if a.report:
         sym = {36: "K", 38: "S", 42: "h", 49: "C"}
         by = {}
-        for t, n in drums:
-            by.setdefault(round((t - t0) / sixteenth), set()).add(sym[n])
-        bars = int((grid[-1] - t0) / (16 * sixteenth))
-        for b in range(0, bars, 4):
-            row = "".join(("".join(sorted(by.get(b * 16 + k, set()))) or ".").ljust(2) if k % 4 else "|" + (("".join(sorted(by.get(b * 16 + k, set()))) or ".").ljust(2)) for k in range(16))
-            print(f"  bar {b + 1:3} {t0 + b * 16 * sixteenth:6.1f}s {row}")
-    if dr > 0.02:
-        print(f"  WARNING: the beat drifts up to {dr * 1000:.0f} ms against one tempo; this song needs a tempo map")
+        cells = BT // 120  # 16ths per beat: 4, or 6 in a triplet feel
+        for t, n, v in drums:
+            by.setdefault(int(round(tick(t) / 120)), set()).add("k" if n == 36 and v < 40 else sym[n])
+        p = 0
+        print(f"  feel: {'triplet (beats split in 3)' if trip else 'straight'}; drum hits on the beat's thirds "
+              f"{R['feel']['thirds']:.2f}x its quarters, snare on the beat {R['feel']['snare_on_beat']:.2f}x its thirds"
+              + ("; first beat found was 1.5x too long, tracked again" if R["feel"]["retracked"] else ""))
+        for k, (b, l) in enumerate(bars):
+            if k % 4 == 0:
+                row = "".join(("|" if q % cells == 0 else "") + ("".join(sorted(by.get(p * cells + q, set()))) or ".").ljust(2) for q in range(cells * l))
+                print(f"  bar {k + 1:3} {even[p]:6.1f}s {'%d/%d' % sig(l)} {60 / ((even[p + l] - even[p]) / l):5.1f} BPM {row}")
+            p += l
     print("STEMCHART " + json.dumps(info))
 
 

@@ -2,6 +2,42 @@
 
 What changed in each version of Pocket Encore. The newest version is first.
 
+## 0.7.0 Beta (2026-12-16)
+
+Better automatic charts: songs made from the stems follow the song's tempo and time signature, and each part is
+charted more like the official charts of the song's genre.
+
+### Tempo and time signature
+- A chart made from the stems follows the song's **tempo** as the band speeds up or slows down, and its **time
+  signature** (4/4, with a 2/4 or 3/4 bar here and there), so the bars and beats stay on the music from start to end.
+- **Triplet feel**: songs that swing in threes (The Kill) are written in 6/8, 9/8 or 12/8 like the official charts, and
+  the count-in clicks on their beat. Songs whose tempo was found at 2/3 of the real one are tracked again.
+- The chart editor's **Tempo…** button is now **Tempo & time signature…**, and says how many changes the chart has.
+
+### Drums
+- Kick and snare always get their gem: they carry the rhythm. A cymbal hit together with them is left out, except a
+  crash on a beat and any cymbal on the bar's first beat, so there are fewer gems at once.
+- Lanes in the layout most official songs use: hi-hat/ride on the first lane, snare on the second, kick on the third,
+  crash on the fourth. Snare rolls and short fills at the end of a bar are kept.
+- **Style by genre**: the drums follow what the official charts of the song's genre do at its tempo (how much detail
+  between the 8ths, how often a cymbal joins a kick or snare). Set the song's genre in Song info; genres with few
+  official songs borrow the closest style. The build log says which style was used.
+
+### Guitar, bass and vocals
+- **Guitar style by genre**: how many chords and held notes, from the official charts of the song's genre.
+- **Bass style by genre**: held notes and how far the bass jumps between lanes. **No more holes in the bass**: where
+  the bass still sounds but no note was found, the softer attacks are charted too.
+- **Vocals**: a new vocal transcription (`vocalchart.py`) finds more of the syllables (the next syllable of a legato
+  line, not only a new word after a gap) and puts each one where it is sung instead of on a 16th grid, like the
+  official charts. Held vocal notes follow the genre (Rock and Punk about 14 %, Grunge 30 %).
+- **Each part in sync with its own stem**: for songs with a MIDI, a part that sits steadily early or late against its
+  stem (Push It: bass 16 ms, vocals 30 ms) is moved into place. The build log says which parts moved;
+  `"autochart": { "partSync": false }` turns it off.
+
+### Fixed
+- Busy songs with many guitar and bass notes failed to build their band animations ("no free space"): the chart
+  section now grows, as it does for the gems.
+
 ## 0.6.3 Beta (2026-12-03)
 
 Easier guitar and bass charting in the chart editor, and Easy / Advanced Edit Mode.

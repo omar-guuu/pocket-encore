@@ -942,3 +942,333 @@ rbu-analysis/scripts/singer.js (-> rbu-analysis/singer.json).
 - Effect #52 is a kaleidoscope (mirrored picture), not a blur: seen in game by the user 2026-11-24 (screenshot
   pocketencore/public/fx/300_kaleidoscope.jpg). fxchart.js name `kaleidoscope`; the old name `blur` is still accepted.
   Screenshots of all 15 preset effects are in pocketencore/public/fx (user, from the showcase song).
+
+## 40. Tempo and time signature from the stems (2026-12-07)
+
+User goal: automatic charts that need as little editing as possible, starting with the beat grid. Official charts
+(57 DLC, MIDI exports): a typical song has 71 tempo changes (only 5 of 57 keep one tempo; live bands drift), and 18
+of 57 have bars that are not 4/4 (2/4, 3/4, 5/4, 6/4, 7/8...). Their tempo runs from 67 to 210 BPM and they count
+the beat the snare backbeat alternates with (kick on 1 and 3, snare on 2 and 4): Hysteria 93, Toxicity 79,
+Wonderwall 87, Flathead 210.
+
+Old stemchart: one fixed tempo for the whole song, doubled when under 100 BPM ("rock charts count the faster
+pulse"), and every bar 4/4. On the stems of 22 official songs (decoded with reaperpack.js) against their BEAT track:
+beats F1 0.61, right tempo on 7/22.
+
+New `scripts/beats.py`, used by stemchart.py:
+- Onset strength: drums (kick 30-120 Hz, snare body 150 Hz-1 kHz minus the kick's share, hi-hats), bass, guitar and
+  the backing track (fill: carries intros without drums, e.g. Bring Me to Life's piano). The kick leads (snare 0.5x):
+  in ska and country two-beat songs the off-beat snare and guitar chops otherwise pull the beats onto the "and".
+  The summed curve is capped at 6x its 95th percentile: AI-separated stems are gated to near silence between hits,
+  so every hit is a huge jump (Miracle Man peaks 79 vs official 4-10) and the beats followed syncopated accents
+  (a beat lost every two bars, covered by false 3/4 bars).
+- Snare: the 1.5-5 kHz "crack" is useless (hi-hats and cymbals fill it on every beat); the body band minus the kick
+  tells beats 2/4 from 1/3 in 19 of 22 songs (not Monkey Wrench, Sin Wagon, Funk #49).
+- Beat level: the strongest autocorrelation peaks and their halves and doubles (3/2 and 2/3 candidates did more harm
+  than good) are each tracked; the choice = backbeat alternation (lag-1 anti-correlation of snare - kick per beat)
+  + 0.25 nearness to 120 BPM + fit (mean onset strength on the beats, relative to the best candidate: its scale
+  depends on the stems). A candidate's tempo is where its tracking ends up (Miracle Man's 112 start ended at 140).
+- Beats: dynamic programming (Ellis 2007) with the beat length following a local tempo path (8 s windows,
+  Viterbi, +-25 %), always linked so quiet stretches keep the beat. Then "on the kick": when the kick is > 2x
+  stronger halfway between the beats than on them, every beat moves by half (Just a Girl 3.4x, Sin Wagon 5.8x;
+  correct songs <= 1.4x).
+- Bars: dynamic programming over bar lengths 2-7 (4 free; 3 costs 1.5, 6 costs 2, 2 and 5 cost 2.5, 7 costs 3; a
+  change 1.5); a bar start scores kick, crash, bass attack and the harmony change over 2 beats; a 4-beat bar also
+  scores its backbeat. Remaining errors are mostly bars starting on beat 3 (kick heavier on 3 in half-time feels),
+  which matters little in game (beats 1 and 3 have nearly the same weight for the lower difficulties).
+Result on the 22 songs: beats F1 0.88, right tempo 17/22, downbeats F1 0.60 (Crushcrushcrush 1.00, Hysteria 0.93,
+Still Alive 0.99, Bring Me to Life 0.99). Wrong: Just a Girl (x2), Sin Wagon and Wake Up Dead (2/3), Afterlife and
+Love Spreads (partly half a beat off): ska, country, funk and shuffle feels whose kick/snare pattern reads two ways.
+User songs (AI stems) all at their chart's tempo: Push It 150, Handlebars 70.6, S!CK 146, Beautifully 105,
+Miracle Man 140.
+
+stemchart.py writes it into the MIDI: beat times smoothed (line through 5 beats), one tempo for as many whole bars as
+fit it within 15 ms (Miracle Man: 13 tempo changes, steady 140 for its first 104 beats), a time signature change
+where the bar length changes; tick 0 = the first bar start after 0.5 s. Notes are looked for on 16ths, or 32nds under
+100 BPM (official Toxicity at 79 BPM has bass notes 95 ms apart), and their pitch is read 45 ms after the grid point
+(the grid sits ~6 ms before the official notes; reading at 30 ms caught the pick attack and lost notes: Hysteria bass
+F1 0.80 -> 0.90). autochart.py --tempo-map keeps the source's tempo and time signature changes after the lead-in (BEAT
+track and overdrive bars follow the time signatures; vocals on 32nds when a 16th is over 150 ms). mid2rbu and
+beatmatch.js keep them: the built Miracle Man chart read back has the same 69 tempo events and 9 time signatures.
+Whole chain vs official Expert (onset F1, drums / bass / guitar / vocals), old -> new: Wonderwall .89/.67/.84/.48 ->
+.93/.81/.86/.50; Hysteria .90/.88/.82/.28 -> .90/.90/.84/.25; Toxicity .61/.43/.64/.59 -> .65/.43/.67/.56;
+Crushcrushcrush unchanged (steady 137). Just a Girl got worse (now x2: bass .74 -> .53).
+
+## 41. Drums from the stems: which hits, which lanes (2026-12-08)
+
+Goal (user): the drums keep the rhythm with the bass, mostly kick and snare; complex phrases are fun when short and
+in specific places. Measured against the 22 official songs' stems and their Expert charts (scratchpad test bench:
+detection + autochart + reduce, scored per gem within 60 ms), plus 57 official Expert charts for style.
+
+How the official Expert drum charts look (per-song medians): 2.1 gems/beat; a kick on 31 % of the gems, the snare lane
+27 %, the cymbal lanes 0/2 on 28/40 %; chords 25 %; 79 % of the gems on 8ths; 57 % of the snare-lane gems on beats,
+30 % of the kick gems on beats 1/3. Lanes follow the thumbs: a cymbal with a kick is on lane 0 (75-82 %), with a snare
+on lane 2 (93-100 %); a cymbal alone on a beat is lane 2 (~50 %) or both cymbal lanes (31-36 %, a crash accent);
+inside fast runs consecutive gems change lane 91 % of the time (1<->2, 0<->2). Fills (5+ gems a 16th apart): ~1.2 per
+8 bars, median 6 gems, the longest ~3.5 beats, half of them end at the end of a bar. 15 % of the gaps are under
+120 ms (89 % of the songs have some), 1 % under 80 ms.
+
+What the charters keep, by what the stem plays there (detected hits -> official gems): a kick on beats 1/3 -> mostly
+a cymbal (40 %) or kick+cymbal (26 %); a weak kick on an off-beat 8th -> cymbal 41 %, nothing 31 %, kick 18 %; a kick
+between the 8ths -> nothing 81-91 %; snare + hi-hat on a beat -> snare alone 46 %, kick+snare 24 %. The drummer plays
+the kick far more often than the chart shows it (spectra under official hi-hat-only gems have kick energy): the
+charters keep the time layer (hi-hat/cymbal), the backbeat snare and only the kicks that matter.
+
+Old autochart: 73 % of the gems had a kick (official 28 %), lane 2 6 % (official 38 %); the snare's own low end set
+off the kick detector and then suppressed the snare (official snares charted as snares: 35 %). Low-band flux
+flickered between hits (bins 60 dB under the band's top counted), so 16th/32nd kicks appeared everywhere.
+
+New (scripts/drumhits.py + autochart.onsets_from_drums, FINDINGS-tuned):
+- Detection: flux peaks (20 ms rise of the log spectrum, floor 30 dB under the band's 99th percentile) in kick
+  40-140 Hz, snare body 180-1300 Hz and cymbals 5-16 kHz, each scaled by the 90th percentile of its own peaks; snapped
+  to the grid within 45 ms. Snare = body >= kick and >= 0.7 x cymbals (1.0 lost real snares under the loud hi-hats of
+  Fadr stems); kick = low end leads; strong kick >= 1.0; maybe-kick = low end >= 0.7 x body (a kick under a crash).
+  Snare vs kick on official single-role gems: 77 % right with one fixed rule; a per-song learned mix of 9 cues gave
+  80 %, not worth it. Tom pitch (centroid below the snare's) is real but too weak to place fills on tom lanes.
+- Policy (onsets_from_drums): the rules in the paragraphs above, plus fills: between the 8ths only strong kicks and
+  snares (>= 1.0 / 0.8), except in a fill = the last 2 beats of a bar with >= 1.5x the rest of the bar's hits between
+  the 8ths, per beat (without that test a steady 16th shaker made every bar half "fill": Losing My Religion 0.97 ->
+  0.74; with it 0.95); fast snare runs alternate lanes 1/2. Expert drums may be 90 ms apart (reduce.py EXPERT_GAP;
+  mid2rbu's 120 ms pruner is now off for autochart's charts, which space every part).
+- Result, 22 official songs, whole chain (stemchart -> autochart -> compare, Expert drums), old -> new: onset F1
+  0.862 -> 0.879; per lane role F1 snare 0.43 -> 0.64, cymbals 0.32 -> 0.58, kick 0.37 -> 0.33 (the old charts put a
+  kick on 73 % of the gems and caught kicks by volume); lanes 0/1/2/3 30/36/25/36 % (official 29/28/38/28), chords
+  26 % (22); fills 1.4 per 8 bars (1.2), 49 % ending a bar (52 %), longest median 2 beats (3.5). Biggest gains: The
+  Kill .57 -> .73, Toxicity .65 -> .81. Bass/guitar/vocals unchanged. Worst left: Wake Up Dead .69, The Kill .73
+  (tempo detection, §40).
+- AI stems (Fadr; no ground truth except the user's edited charts, which started from the old automatic drums):
+  Beautifully, S!CK, Miracle Man, Roman Holiday: kicks on beats 1/3 19-38 % -> 42-73 %, snares on beats 69-89 %
+  (official median 57 %), kick share 64-80 % -> 19-29 %. Push It (GM MIDI): same gems, cymbal lane 0 8 -> 32 % and
+  chords 8 -> 31 % (kick+cymbal), as the official charts.
+
+## 42. Triplet feel and the 2/3 tempo error (2026-12-08)
+
+User report: The Kill is in 6/8; Wake Up Dead is 4/4 with a section that alternates with 2/4. Both were the worst
+automatic drum charts left after §41.
+- Official charts, Expert gems of the 22 songs on a beat split in 6: The Kill and Toxicity have 55-65 % of their
+  drum/bass/guitar gems on the thirds of the beat (not on its 16ths); Casey Jones, Still Alive and Flathead 8-11 %
+  (triplet fills); the other 17 about none. The Kill is written 6/8 at 91.5 BPM (quarter notes): a beat every dotted
+  quarter (720 ticks), and the game's beat map has a beat every 720 ticks with a downbeat every 4 (12/8 as heard).
+  Toxicity is written 4/4 at 79 with sextuplets. Wake Up Dead: 4/4 at ~164 (137 tempo changes) with
+  3/4 3/4 3/4 3/4 2/4 runs.
+- stemchart only split a beat in 4 (8 when slow): triplets landed up to ~40 ms off on the nearest 32nd.
+- Drum hits (kick + snare + hi-hat onsets) on the beat's thirds over those on its quarters (beats.py feel()): 0.1-1.7
+  on the official songs with a straight feel (Flathead 1.74 the highest) and every AI song (0.12-0.63); The Kill 10,
+  Toxicity 8.2; and also Sin Wagon 20 and Wake Up Dead 2.8, whose beat was found 1.5x too long (97 vs 144 and 113
+  vs 164 BPM): the real 8ths fall on the thirds of such a beat. Telling them apart: the snare on the beat over the
+  snare on its thirds is 3.2-3.7 when the beat really splits in 3, 1.1-1.8 when the beat is 1.5 real beats (the
+  backbeat test of §40 does not: Sin Wagon scores +0.87 at the wrong level, -0.16 at the right one).
+- beats.py: thirds >= 2.3 and snare on the beat >= 2.5 -> split 3; thirds >= 2.3 otherwise -> tracked again with
+  the beat length x 2/3 (unless the user gave a --bpm). stemchart writes a split-3 song with a dotted-quarter beat
+  (720 ticks; tempo = quarter notes, 1.5x the beats), bars of 3 x beats / 8 (12/8 for 4 beats), and looks for notes
+  on 6 per beat (3 when a beat is under 0.45 s). reduce.Timing: in 6/8, 9/8, 12/8... the beat is 720 ticks, its
+  8ths (240) count as 8ths (strength 2), the 120-tick steps as 16ths. autochart's fills and BEAT track count those
+  beats; countin.py clicks on them; mksong passes the MIDI's quarter-note tempo for such songs.
+- Whole chain vs official Expert (onset F1, drums / bass / guitar), without -> with: The Kill .73/.33/.52 ->
+  .85/.59/.87, Toxicity .81/.43/.67 -> .87/.47/.73, Sin Wagon .80/.82/.66 -> .92/.80/.64, Wake Up Dead
+  .69/.58/.68 -> .84/.76/.68; vocals unchanged. Beats F1: Sin Wagon .39 -> .94, Wake Up Dead .54 -> .83 (bar starts
+  .02 -> .82), The Kill .99 -> .98. The other 18 songs and the AI songs: the same grid and the same chart. Mean over
+  the 22 songs, Expert drums: 0.879 -> 0.899.
+- Built through mksong/mid2rbu/beatmatch (scratch, The Kill's stems): 12/8 kept, beat map a beat every 720 ticks
+  with a downbeat every 4 like the official chart, verify OK, count-in at the dotted-quarter tempo.
+- Left: The Kill's bars start 2 beats late (half a bar; §40's beat-3 ambiguity). The snare lane matches less in the
+  two triplet songs (The Kill .62 -> .51, Toxicity .85 -> .75): the lane rules (§41) were tuned on straight songs.
+  Triplets inside a straight song (fills) still land on the nearest 16th/32nd.
+
+## 43. Drums: kick and snare first, and the official lane layout (2026-12-09)
+
+User, after playing the official The Kill against the automatic one: the official chart never skips a kick or a
+snare (that is what makes the player feel the rhythm); cymbals are used but often skipped, so the lanes don't fill
+with gems at the same moment. The automatic chart felt like every cymbal had a gem: busy and tiring. Each song's
+drum chart is laid out differently, but kick and snare always stay present.
+- Measured on the 22 official songs (hits found in the drum stem by drumhits.py, an official Expert gem within
+  50 ms, any lane): strong snares 99 %, strong kicks 99 %, crashes alone 94 %, hi-hat/ride alone 69 %, weaker
+  kicks/snares 56-68 % (partly detector noise). With the §42 grids the automatic charts were already at 98-99 % for
+  strong kicks and snares; the busy feel was the chords and the lanes.
+- Chords: a strong kick + hi-hat on an 8th or a beat was a 2-gem chord in 100 % of our charts; officially 27-44 %.
+  Two styles: lean songs (chord share < 20 %: The Kill 5 %, Feed the Tree, Wonderwall, Funk #49, Just a Girl, Love
+  Spreads, Monkey Wrench) chord a kick + hi-hat 5-15 % (30 % on the bar's first beat) and a kick + crash on beat 1
+  61 %; busy songs (Still Alive, Casey Jones, You're No Rock n' Roll Fun...) 40-70 % on beats.
+- Lanes: §41 read lane 3 as the kick. It is not: per hit, the official charts put a strong kick on lane 2 in 15 of
+  22 songs (The Kill 96 %), the snare on lane 1, a hi-hat alone on lane 0 (lane 3 in Toxicity, Wonderwall, Casey
+  Jones, You're No Rock n' Roll Fun), crashes on 3. Exceptions: kick on 3 (Feed the Tree, Funk #49, Afterlife), on 0
+  (Under the Bridge). Chords take one lane per thumb (lanes 0-1 left, 2-3 right): snare + cymbal 1+3 (1176), kick +
+  cymbal 0+3 / 0+2 (748 / 708), never 0+1, 2+3 rare (146). Medium/Easy keep the two middle lanes (reduce.py), so
+  Easy now plays kick and snare.
+- autochart.onsets_from_drums: hi-hat/ride 0, snare 1, kick 2, crash 3; kick and snare always their own gem; a
+  cymbal joins them only for a crash on a beat (snare) or on the bar's first/middle beat (kick), or any cymbal on
+  the bar's first beat (chord: kick + 0, snare + 3); cymbals alone on 0 (0 and 3 in turn when faster than 8ths); a
+  weak kick off the beat keeps its time on the hi-hat lane (charting it as a kick raised the kick share of S!CK to
+  52 % with fewer kicks on beats 1/3: AI-separated kicks there are often snare spill).
+- Bench (22 songs, Expert drums vs official, per-lane F1 = a gem with that lane within 50 ms): onset F1 0.896
+  either way; per-lane F1 lanes 0/1/2/3 .36/.63/.16/.33 -> .37/.63/.55/.11 (mean .369 -> .414); chords 26 % -> 13 %
+  (official mean 22 %, lean songs 4-10 %); lane shares 31/35/26/35 % -> 32/35/39/7 % (official 29/28/38/28: lane 3
+  is the hi-hat lane in a third of the songs). Strong kicks/snares with a gem: 99 / 98 % (official 99 / 99). Chords
+  also on the bar's middle beat: mean lane F1 .434 but 19 % chords; left out (the user asked for fewer).
+- AI songs: kick share 20-34 % (before 19-29 %), chords 10-16 % (20-26 %), snares unchanged.
+- Snare rolls: The Kill's triplet snare run (every third of a beat, at 38.5 s in the test song; the user added it
+  back by hand) was cut to every other note: between the 8ths only fills keep weak hits, and fills must end a bar,
+  while The Kill's bars are found half a bar late (§40). Letting either half of a 4-beat bar be a fill brought
+  Losing My Religion's shaker back (.95 -> .91). Instead a roll = 4 or more snares a 16th (120 ticks) apart with no
+  snare between the 8ths in the beat before and after: kept whole, alternating lanes 1/2 (official consecutive
+  single gems next to a snare-lane gem repeat the lane only 0-4 % of the time at any gap under 250 ms; The Kill's
+  one-lane run is the exception). Bench: onset F1 0.896 -> 0.897, no song worse.
+
+## 44. Drum style by genre (2026-12-16)
+
+User: the automatic drums are coherent and fun, but generic; the official charts were made by hand by different
+people, and that variety is part of the fun. Build each song's drums from what the official charts of its genre do.
+- The official setlist, from the game's own song list (newest DLC JB: 112 records = 41 disc songs + 57 DLC + 14
+  tutorial lessons; the fandom wiki page answered HTTP 402). Genres as the game labels them (Expert drums, medians;
+  "16ths" = gems between the 8ths, "fast" = gaps under 130 ms):
+
+  | genre | songs (disc/DLC) | gems/s | chords | 16ths | fast | BPM |
+  |---|---|---|---|---|---|---|
+  | Alternative | 24 (8/16) | 4.5 | 21 % | 19 % | 4 % | 124 |
+  | Metal | 13 (5/8) | 5.3 | 21 % | 21 % | 11 % | 138 |
+  | Rock | 12 (7/5) | 4.7 | 12 % | 20 % | 14 % | 129 |
+  | Pop-Rock | 10 (5/5) | 4.5 | 19 % | 12 % | 6 % | 126 |
+  | Classic Rock | 9 (2/7) | 4.4 | 33 % | 17 % | 20 % | 118 |
+  | Punk | 8 (4/4) | 5.2 | 20 % | 7 % | 10 % | 164 |
+  | Prog | 6 (3/3) | 4.3 | 24 % | 17 % | 25 % | 130 |
+  | Grunge | 5 (4/1) | 4.3 | 22 % | 41 % | 4 % | 103 |
+  | Nu-Metal | 5 (1/4) | 5.0 | 17 % | 45 % | 10 % | 94 |
+  | Emo | 2 (1/1) | 4.9 | 6 % | 43 % | 5 % | 101 |
+  | Blues, Country, Indie Rock, Southern Rock | 1 each | | | | | |
+  | Fusion, Glam, Jazz, Novelty, Urban | 0 | | | | | |
+
+- Tempo explains much of it: per beat (the time signature's beat), the gems per beat and the share between the 8ths
+  fall with log2 BPM (R^2 0.57 and 0.30 over the 98 songs; slow songs chart 16ths), chords don't (R^2 0.00). Genre
+  shifts that line (median residual of its songs): Nu-Metal +0.39 gems/beat and +9 points between the 8ths, Metal
+  +0.25 / +6, Punk +0.16 / +3, Pop-Rock -0.22 / -9, Prog -0.14, Alternative -0.12, Classic Rock -0.11 gems/beat;
+  chords Classic Rock +12 points, Rock -9. Within a genre songs still spread widely (median distance to the line:
+  0.33 gems/beat, 8 points between the 8ths, 11 points of chords): that is the charter, and what the drummer plays.
+- scripts/drumstyle.py: target(genre, bpm) = the tempo line + the genre's offset (genres with 5+ songs); the
+  others borrow: Glam, Southern Rock, Blues, Country -> Classic Rock; Indie Rock, Emo -> Alternative; Fusion, Jazz
+  -> Prog; Novelty, Urban -> Pop-Rock (approved by the user; Emo, 2 songs, added the same way).
+- autochart.onsets_from_drums(genre, bpm) (mksong passes song.json "genre"; the build log prints the style):
+  the core chart as in §43 (kick and snare always), then styled(): hits left out between the 8ths come back up to
+  the target share (snares, then kicks, then hi-hats; the 16th before a beat first) unless they are a steady layer
+  (the same spot in >= 30 % of the beats: a shaker or 16th hi-hat; without that test Losing My Religion's shaker came
+  back, .95 -> .84); cymbals join kicks and snares up to the target chord share (strongest beats first) or leave them
+  (weakest first; a crash on beat 1 or 3 stays). Gems per beat is not steered: thinning hi-hats to the line cost
+  The Kill .85 -> .78 and Toxicity .86 -> .82 (their official charts are much denser than their tempo suggests).
+- Bench (22 official songs, stems -> Expert drums vs official): onset F1 .897 -> .903, per-lane F1 .414 -> .437;
+  distance of each chart's style to its own official chart: chords .135 -> .114, between the 8ths .095 -> .087,
+  gems per beat .39 -> .34, fast .154 -> .128; no song worse by more than .015, 5 better (Afterlife .87 -> .93,
+  Flathead .80 -> .86). The same song charted under each style: chords 12-13 % (Rock) to 33-36 % (Classic Rock);
+  between the 8ths and density move little, because only hits the drums really play are added.
+- Genre explains a modest part of how official charts differ; most of it is each charter's habits (lane layout:
+  hi-hat on lane 0 or 3, kick on 2 or 3; chord placement; fills), which the genre alone cannot predict.
+
+## 45. Guitar style by genre (2026-12-16)
+
+User, after the drum styles (§44): "definitely better ... let's do the same with the guitar".
+- The 98 official Expert guitar charts by genre (medians; gems per beat, chords, between the 8ths, held, lane
+  changes of 2+ lanes between single gems): Alternative 1.80 / 26 % / 17 % / 5 % / 44 %; Metal 1.91 / 12 % / 34 % /
+  3 % / 55 %; Rock 1.89 / 11 % / 19 % / 6 % / 42 %; Pop-Rock 1.65 / 26 % / 15 % / 7 % / 50 %; Classic Rock 1.84 / 27 %
+  / 23 % / 10 % / 42 %; Punk 1.65 / 18 % / 4 % / 4 % / 46 %; Prog 1.62 / 17 % / 13 % / 9 % / 41 %; Grunge 1.78 / 19 % /
+  35 % / 12 % / 46 %; Nu-Metal 2.53 / 13 % / 50 % / 3 % / 53 %; all 1.84 / 19 % / 24 % / 5 % / 47 %. Tempo again sets
+  the density (gems per beat R^2 0.37, between the 8ths 0.34 with log2 BPM); chords, held notes and lane jumps don't
+  depend on it.
+- scripts/guitarstyle.py: target(genre, bpm) as drumstyle (tempo line + genre offset, same fallbacks): gems per beat,
+  between the 8ths, chords, held.
+- Tried on the 22-song bench (stems -> autochart guitar -> Expert vs official; onset F1 / per-lane F1 / mean distance
+  of each chart's style to its own official chart):
+  before .766 / .259 / chords .216, held .061, 2+ lane jumps .174, same lane .157.
+  Chord share = the style's target (filled with the strongest single notes when the stem shows too few power chords):
+  chords .216 -> .189, per-lane .263; as a cap only: .183 / .258.
+  Thinning to the style's gems per beat (singles between the 8ths first): onset F1 .766 -> .720, worse on every
+  measure (as for drums, §44: a song's own density matters more than its genre's line) - left out.
+  Held share = the style's (notes of half a beat or more with room after them, longest first; the old rule needed a
+  beat, so stem transcriptions held almost nothing): held .061 -> .041.
+  Lane steps (guitar only): a melody step of a semitone 1 lane, up to a fourth 2, beyond 3 (was: a tone / a fifth):
+  2+ lane jumps 35 % -> 41 % (official 46 %), error .173 -> .140, same lane .146 -> .138; per-lane F1 .263 -> .262.
+  Final: onset F1 .766 (the style chooses lanes, chords and lengths, not which notes), per-lane .259 -> .262, chords
+  .216 -> .189, held .061 -> .041, jumps .174 -> .140, same lane .157 -> .138. Bass and drums unchanged.
+- mksong passes "genre" (as for drums); the build log prints "guitar style: ...". song.json "autochart.chords" still
+  sets the chord share by hand.
+
+## 46. Bass style by genre (2026-12-16)
+
+User, after the guitar styles (§45; all songs feel right except The Kill test, whose guitar feels more complicated
+than it sounds, left as it is): the same for the bass.
+- The 98 official Expert bass charts by genre (medians; gems per beat, between the 8ths, held, repeated lanes, 2+ lane
+  changes): Alternative 1.69 / 11 % / 4 % / 29 % / 35 %; Metal 1.96 / 31 % / 2 % / 14 % / 51 %; Rock 1.75 / 2 % / 7 % /
+  34 % / 31 %; Pop-Rock 1.74 / 8 % / 3 % / 31 % / 40 %; Classic Rock 1.40 / 8 % / 12 % / 28 % / 25 %; Punk 1.53 / 0 % /
+  6 % / 16 % / 45 %; Prog 1.51 / 6 % / 9 % / 16 % / 31 %; Grunge 1.97 / 31 % / 13 % / 31 % / 32 %; Nu-Metal 2.02 /
+  45 % / 5 % / 25 % / 35 %. No chords in any genre. Held, repeats and jumps don't depend on tempo (R^2 <= 0.03).
+- Bench (22 songs, bass): before onset F1 .738, per-lane .225; style distance held .092, repeats .137, jumps .115.
+  How autochart's knobs move the bass: a repeated note keeping its lane once / twice / three times before bouncing ->
+  19 / 29 / 36 % repeats; steps of a tone / a fifth -> 30 % jumps of 2+ lanes, a semitone / a fourth -> 40 %.
+  Repeats by genre (Rock 3x, Alternative/Pop/Classic/Grunge/Nu-Metal 2x, Metal/Punk/Prog 1x): repeats distance .137
+  -> .125 but per-lane .225 -> .219 (Monkey Wrench .34 -> .28, Losing My Religion, Bring Me to Life, Toxicity worse;
+  their official bass bounces whatever the genre) - left out. Lane steps by genre (a semitone / a fourth for Metal,
+  Punk, Pop-Rock) and the held share as for guitar (§45): per-lane .225 -> .228, held .092 -> .088, jumps .115 ->
+  .120, repeats .137 -> .138; onset F1 unchanged. Kept: scripts/bassstyle.py.
+- The genre explains little of how official bass charts differ (held notes run from 0 to 60 % within Alternative
+  alone); most of it is per song.
+
+## 47. Bass without holes (2026-12-16)
+
+User, after playing the bass styles (§46): parts of the charts have no bass notes while the bass still plays (The
+Kill test many, Roman Holiday and Miracle Man some); bass almost never stops, it is a fundamental piece of the
+rhythm: fill those gaps, even if the bass looks like a wall of notes.
+- The Kill on the bench: 28 stretches of >= 1 s without an automatic bass gem hold 23 % of the official bass gems,
+  with the bass stem sounding 92 % of that time. The holes were in the transcription: stemchart.pitched_notes dropped
+  every grid point whose pitch YIN could not read, and The Kill's low, distorted bass (around B1) often has none
+  (33-35 s: attacks 13-24 against a threshold of 8, pitch found at 4 of 14 points).
+- stemchart.pitched_notes(fill=True), bass only: a point without a YIN pitch takes the harmonic estimate (f0_of, as
+  for guitar), else the nearest pitch read in the same stretch of sound; and once a beat passes without a note while
+  the bass sounds, attacks down to FILL_REL x the threshold count.
+- Bench (the 22 songs' bass stems transcribed again on the same grids, then autochart's bass; onset F1 / per-lane F1
+  / official gems inside our >= 1 s gaps): before .754 / .230 / 3.7 %; pitch fallback only .819 / .238 / 0 %; plus
+  softer attacks at 0.7 x .815 / .236 / 0 %; at 0.5 x .813 / .236 / 0 %. The Kill .59 -> .93, Toxicity .51 -> .81,
+  You're No Rock n' Roll Fun .56 -> .79, Constant Motion .72 -> .87; denser than official where the bass sustains:
+  Crushcrushcrush .95 -> .87, Losing My Religion .73 -> .65, Wonderwall .82 -> .77.
+- The user's songs (bass stem sounding, >= 1 s without a transcribed note): with the pitch fallback Roman Holiday and
+  The Kill test have none; Miracle Man keeps 3 (34.1, 41.2, 88.9 s, 1.2-1.5 s) that only the softer attacks fill
+  (0.7 fills them all). Kept: fallback + 0.7.
+
+## 48. Each MIDI part in sync with its own stem (2026-12-16)
+
+User: Push It (charted from a MIDI) is the most solid song, but its notes seem a little behind the music.
+- align.js places the whole MIDI by its drums (Push It: 10.583 s, 150.15 BPM; the four quarters of the song agree
+  within 2 ms, end error 4 ms). Measured on the built chart against each stem's attacks (attacks.py, the editor's
+  snap-to-attacks): median distance to the nearest attack drums -1 ms, bass -11 ms, guitar -10 ms, vocals -20 ms
+  (negative: the gem comes after the attack). The transcription's drums are on time; its other parts are late.
+- scripts/partsync.py, run by mksong for plain MIDIs after the alignment: per part (bass, guitar, vocals), the MIDI's
+  note starts against the stem's attacks; the shift within +-45 ms that puts the most notes within 25 ms of an
+  attack (refined to their median distance), kept when it is >= 5 ms and matches >= 3 points more notes than no
+  shift; else, when the median distance points the same way in each quarter of the song (within 15 ms), that median;
+  else nothing. autochart.py --shift PART:SECONDS moves that part's source notes. song.json "autochart.partSync":
+  false turns it off.
+- Push It: bass -16 ms (notes on an attack 51 -> 62 %), vocals -30 ms (41 -> 58 %; quarters -28 / -18 / -33 / -26),
+  guitar not moved (best -13 ms gains 2 points and the quarters disagree: +1 / +1 / -15 / -2 ms). Built chart
+  against the stems afterwards: bass -11 -> -3 ms, vocals -20 -> -1 ms, drums -1, guitar -10 ms.
+
+## 49. Vocals: more syllables, where they are sung, held by genre (2026-12-16)
+
+User, after the bass fix (§47, "great, no gaps anymore"): continue with the vocals.
+- The 98 official Expert vocal charts by genre (medians; gems/s, held, chords): Alternative 1.69 / 24 % / 4 %; Metal
+  1.50 / 24 % / 2 %; Rock 1.92 / 14 % / 0 %; Pop-Rock 2.10 / 19 % / 2 %; Classic Rock 1.68 / 19 % / 16 %; Punk 2.37 /
+  15 % / 9 %; Prog 1.42 / 24 % / 2 %; Grunge 1.40 / 30 % / 12 %; Nu-Metal 1.90 / 27 % / 21 %; all 1.75 / 22 % / 5 %.
+  Official vocal gems sit on the sung syllable, not on a grid: 79 % on no regular subdivision (3 % on 16ths; median
+  19 ticks from the nearest 16th).
+- Bench (vocalchart.js on the 22 official vocal stems -> autochart's vocal path -> Expert vs official): onset F1
+  .498, per-lane .185, 1.07 gems/s (official 1.75); every song's held share at the 30 % cap. Syllables found vs the
+  official gems (50 ms): precision .61, recall .46; 75-99 % of the missed gems lie inside sung stretches: legato
+  syllables whose level never dips, so the 6 dB level-rise test never fires.
+- Syllable detection, prototyped on the bench (precision / recall / F1): level rise >= 6 dB (as before) .61 / .46 /
+  .523; >= 4 dB .51 / .59 / .544; spectral change 150 Hz-8 kHz (log-spectrum rise, peak >= 1.5 x its 90th
+  percentile) .59 / .52 / .551; pitch change >= 1 semitone .47 / .53 / .501. Our onsets come 8-13 ms before the
+  official gem (median; it sits on the vowel): +20 ms .63 / .48 / .548 and, with spectral change, .62 / .54 / .581.
+  Level rise or spectral change >= 1.25 x, frames within 18 dB of the loud level, +20 ms: .62 / .63 / .623.
+- scripts/vocalchart.py (replaces vocalchart.js, same output and the same breath/background filters and pitch-ranked
+  lanes; YIN pitch per frame): that detector. autochart places each syllable on its own tick (snapping to 16ths cost
+  .596 -> .550). Full vocal path: onset F1 .498 -> .596, per-lane .185 -> .229, gems/s 1.07 -> 1.44.
+- scripts/vocalstyle.py: the held share of the song's genre (Rock .14, Punk .15, Pop-Rock and Classic Rock .19,
+  Alternative/Metal/Prog .24, Nu-Metal .27, Grunge .30; all .22) through autochart's held_notes (as guitar/bass):
+  held distance to each song's official .092 -> .063 (the all-songs median would give .065).
+- Not steered: gems per second (ours still lower than official), lane moves (distance .088 / .097), vocal chords
+  (official 0-21 % by genre; the transcription gives one note per syllable).

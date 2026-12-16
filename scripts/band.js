@@ -23,7 +23,7 @@
 //     "overrides": [ { "hand": "guitarist_strum", "at": 33.25, "clip": "strum_long_02" } ] }   the clip for the note at that time
 "use strict";
 const fs = require("fs");
-const { sections, Image, chartFromImage, BASE } = require("./beatmatch.js");
+const { sections, Image, assemble, chartFromImage, BASE } = require("./beatmatch.js");
 const { load, insertEvents } = require("./fxchart.js");
 
 const FILL = 0x7f800001, REC = 24, SINGER = 20;
@@ -147,9 +147,13 @@ function parserObjects(img) {
   return out;
 }
 
+// a free run for `bytes`; when none is left the section grows (like the chart build, beatmatch.js), so busy songs with
+// many guitar and bass notes still get their hand animations
 function alloc(img, bytes) {
   for (const run of img.freeRuns()) { const start = (run.o + 15) & ~15; if (start + bytes <= run.o + run.n) return start; }
-  throw new Error(`difficulty ${img.d}: no free space for ${bytes} bytes`);
+  const run = img.grow(bytes + 16);
+  if (!run) throw new Error(`difficulty ${img.d}: no free space for ${bytes} bytes (the section is at its largest size)`);
+  return (run.o + 15) & ~15;
 }
 
 function writeLists(img, lists) {
@@ -165,7 +169,7 @@ function writeLists(img, lists) {
   }
   const counts = {};
   for (const [name, evs] of Object.entries(lists)) {
-    const o = P[name], n = evs.length + 1, at = alloc(img, n * REC);
+    const o = P[name], n = evs.length + 1, at = alloc(img, n * REC), b = img.b;  // alloc may grow img.b
     sentinel[name].copy(b, at);
     evs.forEach((ev, k) => {
       const r = at + (k + 1) * REC, s = syms.get(ev.sym);
@@ -305,10 +309,11 @@ const specMs = spec => ({
 });
 
 // ---------- whole chart ----------
+// Returns { report, out }: out = the patched chart (sections may have grown), null with dry.
 function patch(bm, spec = {}) {
   const { prop = "tambourine", lists = true, singer = true, dry = false } = spec, M = specMs(spec);
-  const S = sections(bm), img = d => new Image(bm.subarray(S[d].start, S[d].start + S[d].size), d);  // writes go into bm
-  const ex = img(3), report = [];
+  const S = sections(bm), imgs = S.map((s, d) => new Image(Buffer.from(bm.subarray(s.start, s.start + s.size)), d));
+  const img = d => imgs[d], ex = img(3), report = [];
   const notes = { guitar: partNotes(ex, 2), bass: partNotes(ex, 1) };
   let plan = null;
   if (singer) {
@@ -322,7 +327,7 @@ function patch(bm, spec = {}) {
       (M.sections ? `props set by hand (${plan.sections.length})` : `prop: ${prop}` + (plan.sections.length ? "" : PROPS[prop] ? " (no solo or 8-bar instrumental part without vocals)" : "")));
     for (const s of plan.sections) report.push(`    ${s.prop} ${(s.a / 1000).toFixed(1)}-${(s.e / 1000).toFixed(1)} s (${s.why}), ${s.hits} hits`);
   }
-  if (dry) return report;
+  if (dry) return { report, out: null };
   S.forEach((_, d) => {
     const im = img(d);
     if (lists) {
@@ -332,11 +337,14 @@ function patch(bm, spec = {}) {
         ` from ${notes.guitar.length} guitar and ${notes.bass.length} bass notes` + (M.overrides.length ? `; ${applied} of ${M.overrides.length} clips set by hand` : ""));
     }
     if (singer) {
+      // the script table and new scripts go into free space too (fxchart.insertEvents)
+      if (!im.freeRuns().some(r => r.n >= 0x4000) && !im.grow(0x4000)) throw new Error(`difficulty ${d}: no free space for the singer's scripts`);
       const r = writeSinger(im, plan);
       if (d === 3) report.push(`  donor singer calls removed: ${r.removed}; events ${r.events[0]} -> ${r.events[1]} of ${r.events[2]}; scripts ${r.scripts[0]} -> ${r.scripts[1]}`);
     }
   });
-  return report;
+  for (const im of imgs) if (im.b.length !== S[im.d].size) report.push(`  difficulty ${im.d} section grown 0x${S[im.d].size.toString(16)} -> 0x${im.b.length.toString(16)}`);
+  return { report, out: assemble(bm, imgs) };
 }
 
 // What the build would make, for Pocket Encore's Effects & Band Anims tab (times in game seconds).
@@ -367,8 +375,8 @@ if (require.main === module) {
   const spec = opt("--spec") ? JSON.parse(fs.readFileSync(opt("--spec"), "utf8")) : {};
   if (opt("--prop")) spec.prop = opt("--prop");
   const bm = Buffer.from(fs.readFileSync(files[0]));
-  const report = patch(bm, { ...spec, lists: !a.includes("--no-lists"), singer: !a.includes("--no-singer"), dry });
+  const { report, out } = patch(bm, { ...spec, lists: !a.includes("--no-lists"), singer: !a.includes("--no-singer"), dry });
   console.log("band animations:\n" + report.join("\n"));
-  if (!dry) { fs.writeFileSync(files[1], bm); console.log(`  written ${files[1]}`); }
+  if (!dry) { fs.writeFileSync(files[1], out); console.log(`  written ${files[1]}`); }
 }
 module.exports = { patch, analyze, singerPlan, fret, strum, PROPS, CLIPS };

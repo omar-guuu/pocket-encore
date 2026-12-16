@@ -6,7 +6,7 @@
 count-in is always heard). --start = when the music (or the first note, if earlier) starts, in seconds.
 The beat grid is the chart's: the beat at the start (or the first one after it) is "1" of the song; the clicks
 sit 1..4 beats before it at the tempo of the first notes (the autochart lead-in has its own tempo, so its beats
-are not used). Clicks earlier than 0.15 s are left out.
+are not used). In 6/8, 9/8, 12/8... a beat is a dotted quarter. Clicks earlier than 0.15 s are left out.
 Prints  COUNTIN {"clicks": [s, ...], "bpm": x}."""
 import argparse, bisect, json, wave
 import numpy as np
@@ -14,6 +14,13 @@ import mido
 
 SR = 44100
 PARTS = ("PART DRUMS", "PART BASS", "PART GUITAR", "PART VOCALS", "PART KEYS")
+
+
+def abs_msgs(track):
+    t = 0
+    for msg in track:
+        t += msg.time
+        yield t, msg
 
 
 def tempo_map(m):
@@ -72,11 +79,16 @@ def main():
     start = min(a.start, sec_of(first, pts, secs, tpb))
     # song tempo = tempo at the first note; the "1" = first chart beat at or after the start (within 50 ms)
     i = bisect.bisect_right([p[0] for p in pts], first) - 1
-    beat = pts[i][1] / 1e6
-    k = 0
-    while sec_of(k * tpb, pts, secs, tpb) < start - 0.05:
+    # a beat of three 8ths in 6/8, 9/8, 12/8... (a dotted quarter), a quarter note otherwise
+    sigs = sorted((t, msg.numerator, msg.denominator) for t, msg in abs_msgs(m.tracks[0]) if msg.type == "time_signature")
+    ts, num, den = next(((t, n, d) for t, n, d in reversed(sigs) if t <= first), (0, 4, 4))
+    step = tpb * 3 // 2 if den == 8 and num % 3 == 0 and num > 3 else tpb
+    base = ts if step != tpb else 0  # dotted-quarter beats count from where that signature starts
+    beat = pts[i][1] / 1e6 * step / tpb
+    k = -(base // step)
+    while sec_of(base + k * step, pts, secs, tpb) < start - 0.05:
         k += 1
-    one = sec_of(k * tpb, pts, secs, tpb)
+    one = sec_of(base + k * step, pts, secs, tpb)
     times = [one - j * beat for j in range(a.clicks, 0, -1)]
     times = [round(t, 4) for t in times if t >= 0.15]
 

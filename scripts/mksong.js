@@ -40,7 +40,7 @@
 //     "drums": 1, "bass": 3, "guitar": 2, "vocals": 4,   source track indices (see midiinfo.py)
 //     "odEvery": 6, "odFirst": 2, "odBars": 1, "introStart": 4.3, "intro": true,
 //     "guitar": "0,4",               several tracks: each later one takes over from its first note
-//     "vocalsFromStem": true,        vocal notes from the vocals stem's syllables (vocalchart.js), e.g. rap
+//     "vocalsFromStem": true,        vocal notes from the vocals stem's syllables (vocalchart.py), e.g. rap
 //     "chords": 0.35 },              guitar chord share wanted (default: 0.8 x the source's chord share, 25-45 %);
 //                                    raises single notes on strong beats to chords when too few chords were detected
 //   "solos": [ { "part": "guitar", "start": 6.7, "end": 20.2 } ]   plain MIDIs: solo sections in audio seconds
@@ -295,7 +295,7 @@ function stageChart(S, B, music) {
   const sh = t => +(Number(t) + lead).toFixed(4);  // song.json times (original audio) -> built audio
   const base = S.folder.replace(/^Z/, "");
   const rbMid = path.join(C, base + ".mid");
-  let pitched = S.pitchedVocals, literal = false;
+  let pitched = S.pitchedVocals, literal = false, auto = false;
   if (S.chart) {
     // A chart edited in REAPER (Rock Band-format MIDI, e.g. reaper\<FOLDER>\<FOLDER>_auto.mid saved under a new
     // name): taken literally, no automatic charting and no mid2rbu clean-up.
@@ -312,12 +312,16 @@ function stageChart(S, B, music) {
     const sargs = [sm, "--drums", path.join(W, "drums.wav"), "--report"];
     if (S.stems.bass) sargs.push("--bass", path.join(W, "bass_guitar.wav"));
     if (S.stems.guitar) sargs.push("--guitar", path.join(W, "lead_guitar.wav"));
+    if (S.stems.fill) sargs.push("--fill", path.join(W, "fill.wav"));
     if (A0.bpm) sargs.push("--bpm", String(A0.bpm));
     console.log("  no MIDI: charting from the stems (stemchart.py)");
     const so = py(path.join(SCRIPTS, "stemchart.py"), sargs, { tail: 40 });
     stemInfo = JSON.parse(so.split(/\r?\n/).find(l => l.startsWith("STEMCHART ")).slice(10));
-    console.log(`  stems: ${stemInfo.bpm} BPM, MIDI tick 0 = ${stemInfo.offset} s, drums ${stemInfo.drums}, guitar ${stemInfo.guitar}, bass ${stemInfo.bass} notes`);
-    S.autochart = { ...A0, offset: A0.offset != null ? sh(A0.offset) : stemInfo.offset, bpm: A0.bpm ?? stemInfo.bpm,
+    const sigs = Object.entries(stemInfo.time_signatures || {}).map(([k, n]) => `${n} bars of ${k}`).join(", ");
+    console.log(`  tempo and time signature: ${stemInfo.bpm} BPM (${stemInfo.bpm_range[0]}-${stemInfo.bpm_range[1]}, ${stemInfo.tempo_changes} tempo changes); ${sigs}` +
+      (stemInfo.feel === "triplet" ? `; triplet feel: ${stemInfo.beat_bpm} beats per minute, each split in 3` : ""));
+    console.log(`  stems: MIDI tick 0 = ${stemInfo.offset} s, drums ${stemInfo.drums}, guitar ${stemInfo.guitar}, bass ${stemInfo.bass} notes`);
+    S.autochart = { ...A0, offset: A0.offset != null ? sh(A0.offset) : stemInfo.offset, bpm: stemInfo.feel === "triplet" ? stemInfo.bpm : (A0.bpm ?? stemInfo.bpm),  // triplet: quarter notes, as in the MIDI
       drums: 1, guitar: 2, bass: 3, vocalsFromStem: A0.vocalsFromStem ?? !!S.stems.vocals };
   }
   const midi = S.midi ? path.resolve(S._dir, S.midi) : path.join(C, "stems.mid");
@@ -349,20 +353,33 @@ function stageChart(S, B, music) {
     const drumTrack = A.drums ?? info.drum_track;
     const args = [path.join(SCRIPTS, "autochart.py"), midi, rbMid, "--offset", String(offset), "--bpm", String(bpm),
       "--name", S.title.toUpperCase()];
+    if (S.genre) args.push("--genre", String(S.genre));  // drum chart style (drumstyle.py)
     for (const k of ["bass", "guitar", "vocals"]) if (A[k] != null) args.push(`--${k}`, String(A[k]));
     if (drumTrack != null) args.push("--drums", String(drumTrack));
     if (A.chords != null) args.push("--chords", String(A.chords));
+    if (stemInfo && stemInfo.tempo_map) args.push("--tempo-map");  // keep the detected tempo and time signature changes
+    // A MIDI aligned on its drums can have other parts a little late or early against their stems (partsync.py,
+    // FINDINGS §48): each one is moved by its own measured offset. Off with "autochart": { "partSync": false }.
+    if (!stemInfo && A.partSync !== false) {
+      const ps = py(path.join(SCRIPTS, "partsync.py"), [midi, path.join(B, "wav"), "--offset", String(offset), "--bpm", String(bpm),
+        ...["bass", "guitar", "vocals"].flatMap(k => (A[k] != null ? [`--${k}`, String(A[k])] : []))], { tail: 4 });
+      const sync = JSON.parse(ps.split(/\r?\n/).find(l => l.startsWith("PARTSYNC ")).slice(9));
+      for (const [k, v] of Object.entries(sync)) if (v) args.push("--shift", `${k}:${v}`);
+    }
     args.push("--od-every", String(A.odEvery ?? 6), "--od-first", String(A.odFirst ?? 2), "--od-bars", String(A.odBars ?? 1));
     if (A.intro !== false) args.push("--intro-stems", path.join(B, "wav"), "--intro-start", String(sh(A.introStart ?? 0)));
     if (A.vocalsFromStem) {
       const vw = path.join(B, "wav", "vocals.wav"), vj = path.join(C, "vocal_notes.json");
       if (!S.stems || !S.stems.vocals) throw new Error("autochart.vocalsFromStem needs a vocals stem");
-      node("vocalchart.js", [vw, vj], { tail: 1 });
+      py(path.join(SCRIPTS, "vocalchart.py"), [vw, vj], { tail: 1 });  // FINDINGS §49 (replaces vocalchart.js)
       args.push("--vocal-events", vj);
     }
     for (const so of S.solos || []) args.push("--solo", `${so.part}:${sh(so.start)}:${sh(so.end)}`);
-    run(PY, ["-I", ...args], { tail: 8 });
+    const ao = run(PY, ["-I", ...args], { tail: 8 }).split(/\r?\n/).filter(Boolean);
+    // drumstyle.py / guitarstyle.py / bassstyle.py / vocalstyle.py: printed early, so not in the tail
+    for (const l of ao.filter(l => /^(drums|guitar|bass|vocals) style|^\w+: notes moved/.test(l))) if (!ao.slice(-8).includes(l)) console.log(`    ${l}`);
     if (pitched == null) pitched = false;
+    auto = true;
   }
   }
 
@@ -401,9 +418,11 @@ function stageChart(S, B, music) {
   const g = typeof S.genre === "number" ? S.genre : Math.max(0, GENRES.indexOf(String(S.genre || "").toUpperCase()));
   const era = Math.min(4, Math.max(0, Math.floor(((S.year || 2000) - 1960) / 10)));
   const ascii = s => String(s).normalize("NFKD").replace(/[^\x20-\x7e]/g, "").slice(0, 47);
+  // autochart already spaces each part's Expert gems itself (drums down to 90 ms, like the official charts; reduce.py
+  // EXPERT_GAP), so mid2rbu's blind 120 ms pruner stays off for its charts
   const pp = Object.assign(literal
     ? { EnablePruning: "False", PruneDelta: 120, SparseMultiGems: "False", MultiGemReduction: "False" }
-    : { EnablePruning: "True", PruneDelta: 120, SparseMultiGems: "True", MultiGemReduction: "False" }, S.mid2rbu || {});
+    : { EnablePruning: auto ? "False" : "True", PruneDelta: 120, SparseMultiGems: "True", MultiGemReduction: "False" }, S.mid2rbu || {});
   const ini = ["[Song]", `Name = ${ascii(S.title)}`, `Artist = ${ascii(S.artist)}`, "InitialTrack = 0",
     `DifficultyOffset = ${tiers.band ?? 2}`, `GenreOffset = ${g}`, `EraOffset = ${era}`,
     `DrumDifficulty = ${tiers.drums ?? 2}`, `GuitarDifficulty = ${tiers.guitar ?? 2}`, `BassDifficulty = ${tiers.bass ?? 2}`,

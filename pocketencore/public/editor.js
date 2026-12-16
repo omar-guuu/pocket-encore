@@ -151,7 +151,7 @@ window.addEventListener("themechange", () => { if (E) draw(); });
 window.addEventListener("editmodechange", () => { if (E) renderEditMode(); });
 
 // ---------- Easy / Advanced Edit Mode ----------
-// Easy: Hard, Medium and Easy are view-only (the build makes them from Expert) and Tempo… is locked.
+// Easy: Hard, Medium and Easy are view-only (the build makes them from Expert) and Tempo & time signature… is locked.
 const advanced = () => window.editMode() === "advanced";
 function viewOnly() { return !advanced() && E.diff !== 3; }
 function lockedDiff() {
@@ -163,7 +163,7 @@ function renderEditMode(first) {
   const adv = advanced(), m = $("#edMode"), r = $("#reduce"), t = $("#tempoBtn");
   if (m) m.innerHTML = window.editModeButton();
   if (r) { r.disabled = !adv; $("#reduceLock").textContent = adv ? "" : " · 🔒 Advanced Edit Mode"; }
-  if (t) { t.textContent = adv ? "Tempo…" : "🔒 Tempo…"; t.setAttribute("aria-disabled", String(!adv));
+  if (t) { t.textContent = adv ? "Tempo & time signature…" : "🔒 Tempo & time signature…"; t.setAttribute("aria-disabled", String(!adv));
     t.title = adv ? "Set a constant tempo or shift every gem" : "Locked in Easy Edit Mode: it moves the grid or every gem. Turn on Advanced Edit Mode to use it."; }
   if (!first) { updateButtons(); draw(); }
 }
@@ -976,7 +976,7 @@ function renderShell(root, details) {
       <label class="small dim" for="snap">snap</label><select id="snap" title="Where new and moved gems land. Attacks: where a note starts in the part's track (a pick, strum, hit or syllable), else on the 1/4 grid">${opts([["a", "attacks"], [1, "1 beat"], [2, "1/2"], [3, "1/3"], [4, "1/4"], [6, "1/6"], [8, "1/8"], [0, "off"]], 4)}</select>
       <button id="odBtn" title="Overdrive phrase on/off over the selected gems; while recording, press to start a phrase at the playhead and again to end it (O). Drag a phrase's bar to move it, or its ends to resize it.">Overdrive</button><button id="soloBtn" title="Solo on/off over the selected gems; one part at a time, at most 4 per part (L). Drag a solo's bar to move it, or its ends to resize it.">Solo</button>
       <button id="undo" title="Undo (Ctrl+Z)" aria-label="Undo">↶</button><button id="redo" title="Redo (Ctrl+Y)" aria-label="Redo">↷</button>
-      <button id="tempoBtn">Tempo…</button>
+      <button id="tempoBtn">Tempo &amp; time signature…</button>
     </div>
     <span class="grow"></span>
     <div class="grp" role="group" aria-label="Controller and save">
@@ -1047,7 +1047,7 @@ function renderShell(root, details) {
   $("#soloBtn").onclick = soloPress;
   $("#clickVol").oninput = e => { if (E.clickGain) E.clickGain.gain.value = Number(e.target.value); };
   $("#undo").onclick = undo; $("#redo").onclick = redo;
-  $("#tempoBtn").onclick = () => advanced() ? tempoDialog() : toast("Tempo… moves the grid or every gem, so it is locked in Easy Edit Mode. Turn on Advanced Edit Mode to use it.", true);
+  $("#tempoBtn").onclick = () => advanced() ? tempoDialog() : toast("Tempo & time signature… moves the grid or every gem, so it is locked in Easy Edit Mode. Turn on Advanced Edit Mode to use it.", true);
   $("#reduce").onchange = e => { E.reduce = e.target.checked; E.dirty = true; updateButtons(); draw(); scheduleChecks(); };
   $("#saveEd").onclick = () => save(false);
   renderEditMode(true);
@@ -1112,8 +1112,9 @@ function updateStatus() {
 const zoom = (f, x) => TL.zoom(E, f, x, GUT);
 function tempoDialog() {
   const bpm = 60 / (E.tempo[E.tempo.length - 1].us / 1e6), first = E.beats ? t2s((E.beats.find(b => b.down) || E.beats[0]).t) : 0;
-  $("#modalBox").innerHTML = `<b>Tempo</b>
-    <p class="small dim">The grid (bars, beats, snapping) comes from the chart's tempo map. Both tools below keep every gem, overdrive phrase and solo at its time in seconds; only the grid moves. For songs with a steady beat.</p>
+  const changes = E.tempo.length - 1, sigs = E.midi && E.midi.tracks[0] ? E.midi.tracks[0].events.filter(e => e.d[0] === 0xff && e.d[1] === 0x58).length : 0;
+  $("#modalBox").innerHTML = `<b>Tempo &amp; time signature</b>
+    <p class="small dim">The grid (bars, beats, snapping) comes from the chart's tempo and time signature${changes > 1 ? ` (this chart has ${changes} tempo changes${sigs > 1 ? ` and ${sigs} time signature changes` : ""}, found from the audio)` : ""}. Both tools below keep every gem, overdrive phrase and solo at its time in seconds; only the grid moves. A constant tempo is for songs with a steady beat: it replaces every tempo and time signature change with one tempo in 4/4.</p>
     <div class="form"><label>BPM</label><input type="number" step="0.01" id="t_bpm" value="${bpm.toFixed(2)}">
       <label>First beat at (s)</label><input type="number" step="0.001" id="t_first" value="${first.toFixed(3)}">
       <label></label><span class="small dim">Tip: play the song, pause on the first downbeat and copy the time. Current playhead: ${pos().toFixed(3)} s.</span></div>

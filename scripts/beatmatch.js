@@ -122,6 +122,28 @@ class Image {
     }
     return runs.sort((x, y) => y.n - x.n);
   }
+  // Appends free space at the end of the section (pointers are absolute, so existing data stays valid): at least
+  // 64 KB, up to MAX_SECTION. Returns the new free run, or null when the section can't grow by `need` bytes.
+  grow(need) {
+    const old = this.b.length, size = Math.min(MAX_SECTION, (old + Math.max(need, 0x10000) + 0x7ff) & ~0x7ff);
+    if (size - old < need) return null;
+    const ext = Buffer.alloc(size - old); for (let o = 0; o < ext.length; o += 4) ext.writeUInt32LE(FILL, o);
+    this.b = Buffer.concat([this.b, ext]);
+    return { o: old, n: size - old };
+  }
+}
+
+// The chart file with its four sections replaced by imgs (their sizes may have grown): everything before the first
+// section unchanged, then the sections back to back, with their table entries {start, size, end} updated.
+function assemble(bm, imgs) {
+  const secs = sections(bm), head = Buffer.from(bm.subarray(0, secs[0].start));
+  let pos = secs[0].start;
+  imgs.forEach((img, d) => {
+    const e = 0x80 + (SECTION_ENTRY0 + d) * 0x40;
+    head.writeUInt32LE(pos, e); head.writeUInt32LE(img.b.length, e + 4); head.writeUInt32LE(pos + img.b.length, e + 8);
+    pos += img.b.length;
+  });
+  return Buffer.concat([head, ...imgs.map(i => i.b)]);
 }
 
 // Info byte per gem (see FINDINGS: matches ~62 % of official bytes exactly; values off the 8th-note grid differ).
@@ -388,15 +410,11 @@ function cmdBuild(donorPath, rbuPath, outPath, opts = {}) {
     const arrays = Object.fromEntries(img.arrays().map(x => [x.name, x]));
     const copies = Object.fromEntries(["tempo", "measures", "beats"].map(k => [k, mapCopies(img, k)]));
     const runs = img.freeRuns();
-    // Appends free space at the end of the section (pointers are absolute, so existing data stays valid).
     const grow = need => {
-      const old = img.b.length;
-      const size = Math.min(MAX_SECTION, (old + Math.max(need, 0x10000) + 0x7ff) & ~0x7ff);
-      if (size - old < need) return false;
-      const ext = Buffer.alloc(size - old); for (let o = 0; o < ext.length; o += 4) ext.writeUInt32LE(FILL, o);
-      img.b = Buffer.concat([img.b, ext]);
-      runs.push({ o: old, n: size - old });
-      report.push({ d, name: "section", n: 0, where: `grown 0x${old.toString(16)} -> 0x${size.toString(16)}` });
+      const old = img.b.length, run = img.grow(need);
+      if (!run) return false;
+      runs.push(run);
+      report.push({ d, name: "section", n: 0, where: `grown 0x${old.toString(16)} -> 0x${img.b.length.toString(16)}` });
       return true;
     };
     const D = rbu.diffs[d];
@@ -480,17 +498,8 @@ function cmdBuild(donorPath, rbuPath, outPath, opts = {}) {
       if (d === 0) console.log(`song events: ${ev.length}, last (music stop) tick ${donorEnd} -> ${endTick} (x${k.toFixed(4)})`);
     } else console.log(`difficulty ${d}: warning, no song events found at root+0x${EVENTS.toString(16)}`);
   });
-  // Reassemble: everything before the first section unchanged, then the four sections back to back,
-  // with their table entries {start, size, end} updated.
-  const head = Buffer.from(bm.subarray(0, secs[0].start));
-  let pos = secs[0].start;
-  imgs.forEach((img, d) => {
-    const e = 0x80 + (SECTION_ENTRY0 + d) * 0x40;
-    head.writeUInt32LE(pos, e); head.writeUInt32LE(img.b.length, e + 4); head.writeUInt32LE(pos + img.b.length, e + 8);
-    pos += img.b.length;
-  });
   if (bm.length !== secs[3].end) console.log(`note: donor has ${bm.length - secs[3].end} bytes after the last section (dropped)`);
-  fs.writeFileSync(outPath, Buffer.concat([head, ...imgs.map(i => i.b)]));
+  fs.writeFileSync(outPath, assemble(bm, imgs));
   for (const r of report.filter(r => r.name === "section")) console.log(`  difficulty ${r.d} section ${r.where}`);
   const moved = report.filter(r => r.where.startsWith("free"));
   console.log(`built ${outPath} from ${donorPath}: ${report.length} arrays written, ${moved.length} moved to free space`);
@@ -533,7 +542,7 @@ function cmdVerify(path, rbuOrPath, expEvent) {
   return bad === 0;
 }
 
-module.exports = { sections, Image, BASE, readRbu, writeRbu, chartFromImage };
+module.exports = { sections, Image, assemble, BASE, readRbu, writeRbu, chartFromImage };
 
 if (require.main === module) {
   const [cmd, ...a] = process.argv.slice(2);

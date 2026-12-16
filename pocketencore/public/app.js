@@ -1197,13 +1197,16 @@ const HELP = [
     buttons together for a chord; hold one while playing for a held note; while recording, overdrive starts and ends a phrase.
     The other actions (play, record, loop, undo…) and the sticks are listed in the editor's <b>🎮 Controller</b> dialog, where
     any button can be changed. If your presses land early or late, use its <b>Calibrate…</b>.</p>
-    <h3>Tempo</h3>
+    <h3>Tempo &amp; time signature</h3>
     <p><b>snap → attacks</b> places gems where a note starts in that part's track (a pick or strum, a drum hit, a sung
     syllable), found once per song from the audio; small marks along the bottom of each part show them, taller for
     stronger ones. A gem goes to the best attack within 60 ms, or to the 1/4 grid if there is none. It helps most on
     guitar and bass, whose waveform is a solid block: click or record roughly at the right moment and the gem lands on
     the note. The other snap choices use the beat grid.</p>
-    <p><b>Tempo…</b> (Advanced Edit Mode) sets a steady BPM from the first beat, or shifts every gem against the audio. Screen effects are on the
+    <p>A chart made from the stems follows the song's <b>tempo</b> (how fast it goes, in BPM, which a band changes as it plays) and
+    <b>time signature</b> (how many beats make a bar: 4/4, or a 3/4 or 2/4 bar here and there), both found from the audio, so the bars
+    and beats stay on the music from start to end. <b>Tempo &amp; time signature…</b> (Advanced Edit Mode) sets a steady BPM from the
+    first beat instead, or shifts every gem against the audio. Screen effects are on the
     <b>Effects &amp; Band Anims</b> tab.</p>`],
   ["anims", "Effects & Band Anims", `
     <p>The <b>Effects &amp; Band Anims</b> tab shows, on the song's time line with playback, the screen effects and what the band
@@ -1235,7 +1238,7 @@ const HELP = [
       <tr><td>Audio</td><td>the tracks, the MIDI or notes from the audio, the count-in, where the tracks came from</td><td>(nothing more)</td></tr>
       <tr><td>Chart</td><td>everything on <b>Expert</b>: gems, shapes, held notes (drums too: the rules button warns),
         overdrive, solos, recording, the controller. Hard, Medium and Easy are view-only: the build makes them from Expert</td>
-        <td>editing Hard, Medium and Easy by hand (turn off "made from Expert"); <b>Tempo…</b> (constant tempo, shift every gem)</td></tr>
+        <td>editing Hard, Medium and Easy by hand (turn off "made from Expert"); <b>Tempo &amp; time signature…</b> (constant tempo, shift every gem)</td></tr>
       <tr><td>Effects &amp; Band Anims</td><td>screen effects; singer props (automatic or your own sections)</td>
         <td>singer mic changes (move, add, delete); one guitarist or bassist clip per note</td></tr>
       <tr><td>song.json</td><td>(hidden)</td><td>the song.json tab: every setting as text</td></tr>
@@ -1290,7 +1293,7 @@ const HELP = [
       <li><b>Only someone else's song shows, under one of your songs' names</b>: their pack's <span class="mono">ZZCUSTOMDB</span>
         was copied onto yours. On the Memory stick page, <b>Add to my library</b> on their song's row (under other songs on the
         memory stick), then <b>Review and apply</b>.</li>
-      <li><b>Notes feel early or late</b>: on the Chart tab, <b>Tempo…</b> → shift all gems by a few ms (Advanced Edit Mode).</li>
+      <li><b>Notes feel early or late</b>: on the Chart tab, <b>Tempo &amp; time signature…</b> → shift all gems by a few ms (Advanced Edit Mode).</li>
       <li><b>Stars too easy or hard</b>: Song info → Advanced settings → Stars scale → <b>Calibrate from a play…</b>, then
         Rebuild song.</li>
       <li><b>Pocket Encore won't start</b>: the console window says why; if it's already running, starting it again just opens

@@ -45,9 +45,21 @@ FILL_GAP = {"instrument": {"hard": 95, "medium": 150, "easy": 200},
             "vocals": {"hard": 110, "medium": 160, "easy": 220}}
 # Expert vocals denser than this (gems/s) are thinned (official median 1.75, p90 2.4; FINDINGS §31)
 EXPERT_MAX_NPS = {"vocals": 2.0}
-EXPERT_GAP = 125  # mid2rbu's pruner drops the earlier of two gems <= 120 ms apart; autochart avoids that itself
+# Expert gems at least this far apart (ms). Drums: official Expert drums have 15 % of their gaps under 120 ms (89 % of
+# the songs have some; under 80 ms only 1 %), so 16th-note fills stay up to ~165 BPM (FINDINGS §41). The others keep
+# 125 ms. mid2rbu's own pruner (the earlier of two gems <= 120 ms apart) is off for autochart's charts (mksong.js).
+EXPERT_GAP = {"drums": 90}
+EXPERT_GAP_DEFAULT = 125
 # priority weights (compared against the official charts, FINDINGS §28)
 W_BEAT, W_SUS_LONG, W_SUS_HALF, W_GAP, W_CHORD = 10, 30, 10, 0, 2
+
+
+def beat_ticks(num, den):
+    """(ticks per beat, beats per bar) of a time signature. 6/8, 9/8, 12/8...: the beat is a dotted quarter split in
+    three 8ths (official The Kill: 6/8, a beat every 720 ticks); every other signature counts its denominator."""
+    if den == 8 and num % 3 == 0 and num > 3:
+        return TPB * 3 // 2, num // 3
+    return TPB * 4 // den, num
 
 
 class Timing:
@@ -74,13 +86,19 @@ class Timing:
     def strength(self, t):
         k = bisect.bisect_right(self._st, t) - 1
         t0, num, den = self.sigs[k]
-        beat = TPB * 4 // den
-        bar = beat * num
+        beat, nb = beat_ticks(num, den)
+        bar = beat * nb
         pos = (t - t0) % bar
         if pos == 0:
             return 5
         if pos % beat == 0:
-            return 4 if num % 2 == 0 and pos * 2 == bar else 3
+            return 4 if nb % 2 == 0 and pos * 2 == bar else 3
+        if nb != num:  # a beat of three 8ths: they are the 8ths, the 16ths between them the 16ths
+            if pos % (beat // 3) == 0:
+                return 2
+            if pos % beat == beat * 5 // 6:
+                return 1.5
+            return 1 if pos % (beat // 6) == 0 else 0.5
         if pos % (beat // 2) == 0:
             return 2
         if pos % beat == beat * 3 // 4:
@@ -162,7 +180,7 @@ def reduce_part(events, timing, part="guitar", prune_expert=False):
 
     pref = [POS_ORDER.get(timing.bar_pos(t), 20) for t, _, _ in events]
     if prune_expert:
-        gap = EXPERT_GAP
+        gap = EXPERT_GAP.get(part, EXPERT_GAP_DEFAULT)
         span = max((ms[-1] - ms[0]) / 1000, 1)
         for _ in range(80):
             idx = _select(ms, score, gap, pref=pref)
