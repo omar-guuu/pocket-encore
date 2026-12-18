@@ -21,7 +21,8 @@
 //                                  where the stems come from (shown in every build; for the future editor):
 //                                  type official | multitrack | ai | unknown (default); quality low | medium | high
 //   "midi": "song.mid",
-//   "loudness": -14,               target loudness of the summed mix in LUFS (default -14, like official songs)
+//   "loudness": -14,               target loudness of the summed mix in LUFS (default: as loud as the song goes with
+//                                  the limiter on its peaks only, at least -14 like the official songs)
 //   "gain": null,                  manual dB for every stem instead (turns the loudness stage off)
 //   "tail": 6,                     seconds of silence after the longest stem (default 6)
 //   "starsScale": 1,               star thresholds x this (> 1 harder, < 1 easier); default from the chart (beatmatch.js)
@@ -40,7 +41,7 @@
 //     "drums": 1, "bass": 3, "guitar": 2, "vocals": 4,   source track indices (see midiinfo.py)
 //     "odEvery": 6, "odFirst": 2, "odBars": 1, "introStart": 4.3, "intro": true,
 //     "guitar": "0,4",               several tracks: each later one takes over from its first note
-//     "vocalsFromStem": true,        vocal notes from the vocals stem's syllables (vocalchart.py), e.g. rap
+//     "vocalsFromStem": true,        vocal notes from the vocals stem's syllables (the vocals chart builder), e.g. rap
 //     "chords": 0.35 },              guitar chord share wanted (default: 0.8 x the source's chord share, 25-45 %);
 //                                    raises single notes on strong beats to chords when too few chords were detected
 //   "solos": [ { "part": "guitar", "start": 6.7, "end": 20.2 } ]   plain MIDIs: solo sections in audio seconds
@@ -71,6 +72,9 @@ const TOOLS = path.resolve(__dirname, "..");
 const SCRIPTS = __dirname;
 const SETTINGS = require("./settings.js").load();  // rbu-tools/settings.json: music folder, python, at3tool, mid2rbu
 const PY = SETTINGS.python, AT3TOOL = SETTINGS.at3tool, MID2RBU = SETTINGS.mid2rbu, DEFAULT_MUSIC = SETTINGS.music;
+// The chart builder of each part (Settings → Chart builders; scripts/charters/): "" when all are standard
+const CHARTERS = require("./settings.js").chartersArg(SETTINGS.charters);
+process.env.PE_NODE = process.execPath;  // a chart builder that runs a Node script (vocals classic: vocalchart.js)
 const DB_FOLDER = "ZZCUSTOMDB";
 // Chart container and song-list base come from the game mode (game.js): DLC (SHESNOTTHERE + YOURENOROCKNROLLFUN),
 // incomplete DLC without those two (one of its charts + its newest list) or base game only (a disc chart + the disc's
@@ -198,13 +202,26 @@ function gainLimit(x, gdb) {
   }
   return { y, limited: limited / n, maxRed: -20 * Math.log10(maxRed) };
 }
-// Two passes: the limiter lowers the loudness a little, so the second pass adds that back.
+// target (song.json "loudness"): that loudness; two passes, the limiter lowers the loudness a little, so the second
+// pass adds that back.
+// No target: as loud as the song goes cleanly, i.e. the most gain with the limiter taking at most CLEAN_LIMIT_DB (it
+// only touches the peaks), but never quieter than LOUDNESS_TARGET (songs that need more limiting to get there are
+// limited as before). Mastered stems already sit near the ceiling (Roman Holiday: -14.5 LUFS with no limiting at
+// all), quieter or more dynamic ones go up to a few dB louder than the official songs (S!CK -11.6 LUFS).
+const CLEAN_LIMIT_DB = 1;
 function loudnessStage(x, target) {
-  const before = lufsOf(x);
-  let gdb = target - before, r = gainLimit(x, gdb), after = lufsOf(r.y);
-  if (Math.abs(after - target) > 0.1) { gdb += target - after; r = gainLimit(x, gdb); after = lufsOf(r.y); }
+  const before = lufsOf(x), auto = target == null;
+  if (auto) target = LOUDNESS_TARGET;
+  let gdb = target - before, r = gainLimit(x, gdb), after = lufsOf(r.y), how = `target ${target}`;
+  if (auto && r.maxRed <= CLEAN_LIMIT_DB) {
+    // the most gain (within 0.05 dB) whose limiter stays within CLEAN_LIMIT_DB
+    let lo = gdb, hi = gdb + 12;
+    for (let k = 0; k < 8; k++) { const m = (lo + hi) / 2; if (gainLimit(x, m).maxRed <= CLEAN_LIMIT_DB) lo = m; else hi = m; }
+    gdb = lo; r = gainLimit(x, gdb); after = lufsOf(r.y);
+    how = `as loud as it goes with the limiter at most ${CLEAN_LIMIT_DB} dB, at least ${LOUDNESS_TARGET}`;
+  } else if (Math.abs(after - target) > 0.1) { gdb += target - after; r = gainLimit(x, gdb); after = lufsOf(r.y); }
   for (let c = 0; c < x.length; c++) x[c].set(r.y[c]);
-  console.log(`  loudness: mix ${before.toFixed(1)} LUFS -> ${after.toFixed(1)} LUFS (target ${target}): gain ${gdb.toFixed(1)} dB, ` +
+  console.log(`  loudness: mix ${before.toFixed(1)} LUFS -> ${after.toFixed(1)} LUFS (${how}): gain ${gdb.toFixed(1)} dB, ` +
     `limiter (ceiling ${CEILING_DB} dBFS) on ${(100 * r.limited).toFixed(1)} % of the song, at most ${r.maxRed.toFixed(1)} dB`);
 }
 
@@ -255,7 +272,7 @@ function stageAudio(S, B) {
   // mkpreview and autochart's intro detection read the un-padded stems: silent files for the missing parts.
   for (const k of keys) if (!pcm[k]) writeMono16(path.join(prep, TRACKS[k] + ".wav"), Buffer.alloc(longest * 2));
   const audioSeconds = total / RATE;
-  if (!manual) loudnessStage(x, S.loudness ?? LOUDNESS_TARGET);
+  if (!manual) loudnessStage(x, S.loudness ?? null);
   for (let k = 0; k < keys.length; k++) {
     const out = Buffer.alloc(total * 2);
     for (let i = 0; i < total; i++) out.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(x[k][i] * 32768))), i * 2);
@@ -314,6 +331,7 @@ function stageChart(S, B, music) {
     if (S.stems.guitar) sargs.push("--guitar", path.join(W, "lead_guitar.wav"));
     if (S.stems.fill) sargs.push("--fill", path.join(W, "fill.wav"));
     if (A0.bpm) sargs.push("--bpm", String(A0.bpm));
+    if (CHARTERS) sargs.push("--charters", CHARTERS);
     console.log("  no MIDI: charting from the stems (stemchart.py)");
     const so = py(path.join(SCRIPTS, "stemchart.py"), sargs, { tail: 40 });
     stemInfo = JSON.parse(so.split(/\r?\n/).find(l => l.startsWith("STEMCHART ")).slice(10));
@@ -358,6 +376,7 @@ function stageChart(S, B, music) {
     if (drumTrack != null) args.push("--drums", String(drumTrack));
     if (A.chords != null) args.push("--chords", String(A.chords));
     if (stemInfo && stemInfo.tempo_map) args.push("--tempo-map");  // keep the detected tempo and time signature changes
+    if (CHARTERS) { args.push("--charters", CHARTERS); console.log(`  chart builders: ${CHARTERS.replace(/,/g, ", ").replace(/=/g, " ")}`); }
     // A MIDI aligned on its drums can have other parts a little late or early against their stems (partsync.py,
     // FINDINGS §48): each one is moved by its own measured offset. Off with "autochart": { "partSync": false }.
     if (!stemInfo && A.partSync !== false) {
@@ -371,7 +390,8 @@ function stageChart(S, B, music) {
     if (A.vocalsFromStem) {
       const vw = path.join(B, "wav", "vocals.wav"), vj = path.join(C, "vocal_notes.json");
       if (!S.stems || !S.stems.vocals) throw new Error("autochart.vocalsFromStem needs a vocals stem");
-      py(path.join(SCRIPTS, "vocalchart.py"), [vw, vj], { tail: 1 });  // FINDINGS §49 (replaces vocalchart.js)
+      // the vocals chart builder's transcription (standard: vocalchart.py, FINDINGS §49; classic: vocalchart.js)
+      py(path.join(SCRIPTS, "charters", "transcribe_vocals.py"), [vw, vj, ...(CHARTERS ? ["--charters", CHARTERS] : [])], { tail: 1 });
       args.push("--vocal-events", vj);
     }
     for (const so of S.solos || []) args.push("--solo", `${so.part}:${sh(so.start)}:${sh(so.end)}`);

@@ -133,7 +133,19 @@ function inputsHash(folder) {
   if (S.midi) add(path.resolve(dir, S.midi));
   if (typeof S.effects === "string") add(path.resolve(dir, S.effects));
   for (const k of Object.keys(S.stems || {})) { const p = path.resolve(dir, S.stems[k]); try { const st = fs.statSync(p); h.update(`${p}\0${st.size}\0${st.mtimeMs}`); } catch { h.update(p + "\0missing"); } }
+  // the chart builders (Settings), when they chart this song: only when one isn't standard, so songs built before
+  // the setting existed stay up to date
+  const ch = settings.chartersArg(settings.load().charters);
+  if (ch && chartedAutomatically(dir, S)) h.update("charters\0" + ch);
   return h.digest("hex");
+}
+// The build charts this song itself (autochart.py with the chart builders): from the stems, or from a plain MIDI. Not
+// an edited or imported chart, nor a Rock Band-format MIDI (taken as it is; midiinfo.py: all four PART tracks).
+function chartedAutomatically(dir, S) {
+  if (S.chart || S.imported) return false;
+  if (!S.midi) return true;
+  try { const b = fs.readFileSync(path.resolve(dir, S.midi)).toString("latin1").toUpperCase();
+    return !["PART DRUMS", "PART BASS", "PART GUITAR", "PART VOCALS"].every(n => b.includes(n)); } catch { return true; }
 }
 
 // ---------- built chart: gem counts and star thresholds per difficulty ----------

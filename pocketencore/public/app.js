@@ -444,6 +444,21 @@ function gameText(m) {
     : m.mode !== "disc" ? [`Rock Band Unplugged (US) with some DLC songs (${cov})`, "Your custom songs are added to your DLC song list, so your DLC songs stay in the game."]
     : ["Rock Band Unplugged (US), base game", "No DLC was found: your custom songs are listed with the base game's songs."];
 }
+// Chart builders (scripts/charters/): one menu per part; saved with the other settings
+const CHARTER_PARTS = [["drums", "Drums"], ["guitar", "Guitar"], ["bass", "Bass"], ["vocals", "Vocals"]];
+function chartersPanel(s) {
+  const mods = s.charters || {}, cur = s.settings.charters || {};
+  const row = ([p, name]) => {
+    const list = mods[p] || [], on = list.find(m => m.id === cur[p]) || list[0];
+    return `<label for="s_ch_${p}">${name}</label><div><select id="s_ch_${p}" data-charter="${p}" ${list.length < 2 ? "disabled" : ""}>${list.map(m =>
+      `<option value="${esc(m.id)}" ${on && m.id === on.id ? "selected" : ""}>${esc(m.label)}</option>`).join("")}</select>
+      <div class="small dim" id="s_chabout_${p}">${esc(on ? on.about : "")}</div></div>`;
+  };
+  return `<section class="panel"><h2>Chart builders</h2>
+    <p class="small dim">How each part is charted when Pocket Encore makes a song from its audio tracks or from a plain MIDI. Charts you
+      edited in the chart editor and Rock Band-format MIDIs stay as they are. After a change, the songs it affects need <b>Rebuild song</b>.</p>
+    <div class="form">${CHARTER_PARTS.map(row).join("")}</div></section>`;
+}
 async function showSetup() {
   const s = await api("GET", "/api/setup");
   const missing = Object.keys(CHECK_NAME).filter(k => s.checks[k] && !s.checks[k].ok);
@@ -468,6 +483,7 @@ async function showSetup() {
         <label class="sw"><input type="checkbox" id="s_adv" data-noguard="1" ${adv ? "checked" : ""}><span>Advanced Edit Mode</span></label>
         <p class="small dim">Off (Easy Edit Mode) keeps settings that are easy to get wrong read-only and marked 🔒. Turning it on asks first. <a href="#/help/editmodes">What changes?</a></p></section>
     </div>
+    ${chartersPanel(s)}
     <div class="grid2">
       <div id="updHost"></div>
       <details class="panel" ${missing.length || adv ? "open" : ""}><summary><b>Tools</b> ${lockTools ? `<span class="small dim">· 🔒 read-only in Easy Edit Mode</span>` : ""}</summary>
@@ -486,12 +502,17 @@ async function showSetup() {
   $("#s_adv").onchange = async e => { e.target.checked = window.editMode() === "advanced"; await setEditMode(window.editMode() === "advanced" ? "easy" : "advanced"); };
   const saveSetup = async () => {
     const v = id => $("#s_" + id).value;
-    const r = await api("PUT", "/api/settings", { iso: v("iso"), music: v("music"), python: v("python"), at3tool: v("at3tool"), mid2rbu: v("mid2rbu") });
+    const charters = Object.fromEntries(CHARTER_PARTS.filter(([p]) => $("#s_ch_" + p)).map(([p]) => [p, v("ch_" + p)]));
+    const r = await api("PUT", "/api/settings", { iso: v("iso"), music: v("music"), python: v("python"), at3tool: v("at3tool"), mid2rbu: v("mid2rbu"), charters });
     markSaved();
     META = await api("GET", "/api/meta"); $("#setupLink").classList.toggle("warn", !META.setupOk);
     toast(r.ok ? "Everything Pocket Encore needs was found" : "Saved; something is still missing", !r.ok);
     return true;
   };
+  document.querySelectorAll("[data-charter]").forEach(sel => sel.onchange = () => {
+    const m = (s.charters[sel.dataset.charter] || []).find(x => x.id === sel.value);
+    $("#s_chabout_" + sel.dataset.charter).textContent = m ? m.about : "";
+  });
   $("#s_save").onclick = () => saveSetup().then(() => showSetup(), fail("Couldn't save the settings"));
   guardForm($("#main"), "the settings", saveSetup);
 }
@@ -1135,6 +1156,11 @@ const HELP = [
         <b>Stars scale</b> (above 1 = harder stars, below 1 = easier; <b>Calibrate from a play…</b> works it out from when gold
         appeared), <b>Preview start</b>, <b>Guitar chords (%)</b> and <b>Loudness</b>.</li>
     </ul>
+    <h3>Chart builders</h3>
+    <p>The chart is made part by part, each by its <b>chart builder</b>: it listens to the part's track and picks the gems. Pick the
+    builder of each part in <b>Settings</b> → <b>Chart builders</b>. <b>Standard</b> charts like the official charts of the song's genre;
+    for vocals, <b>Classic</b> gives the vocal charts of Pocket Encore 0.6 (fewer syllables, on 16th notes). A change applies to the songs
+    made from their audio tracks or from a plain MIDI, which then need <b>Rebuild song</b>; charts you edited stay as they are.</p>
     <h3>Getting it in the game</h3>
     <p><b>Make the song</b> makes the audio, the chart and the song database. After you change something, the song page says
     "Your changes are saved but not in the game yet": <b>Rebuild song</b> redoes only what changed (the chart alone is much
@@ -1497,7 +1523,7 @@ async function showDetails(folder, pane = "details") {
           <label for="f_preview">Preview start (s)</label><span class="inline"><input type="number" step="0.1" id="f_preview" value="${esc(S.preview && S.preview.start != null ? S.preview.start : "")}" placeholder="loudest 30 s" ${S.preview === false || !adv ? "disabled" : ""}>
             <label class="small"><input type="checkbox" id="f_nopreview" ${S.preview === false ? "checked" : ""} ${lock}> no preview</label><span class="small dim">the clip played in the song list</span></span>
           <label for="f_chords">Guitar chords (%)</label><span class="inline"><input type="number" step="1" min="0" max="60" id="f_chords" value="${S.autochart && S.autochart.chords != null ? Math.round(S.autochart.chords * 100) : ""}" placeholder="auto" ${S.chart || !adv ? "disabled" : ""}><span class="small dim">${S.chart ? "not used: the notes were edited by hand" : "share of guitar notes that are chords; empty = from the music"}</span></span>
-          <label for="f_loudness">Loudness (LUFS)</label><span class="inline"><input type="number" step="0.5" id="f_loudness" value="${esc(S.loudness ?? "")}" placeholder="-14" ${lock}><span class="small dim">-14 matches the official songs</span></span>
+          <label for="f_loudness">Loudness (LUFS)</label><span class="inline"><input type="number" step="0.5" id="f_loudness" value="${esc(S.loudness ?? "")}" placeholder="auto" ${lock}><span class="small dim">empty: as loud as the song goes without distorting (at least -14, the official songs' level)</span></span>
         </div></details>
       <details class="panel"><summary><b>Scores and notes</b> <span class="small dim">· from the last build</span></summary>${starsTable}</details>
     </div>

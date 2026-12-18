@@ -323,6 +323,8 @@ a.btn:hover { border-color: var(--accent); }
 .settings .grid2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; align-items: start; }
 .settings .grid2 > .panel { margin: 0; display: grid; gap: 8px; }
 .settings .panel h2.gap { margin-top: 8px; }
+.settings > .panel { margin: 0; display: grid; gap: 8px; }  /* a full-width panel (Chart builders) */
+.settings .form select { max-width: 100%; }
 .settings .form { grid-template-columns: 210px minmax(0, 1fr); }
 .settings .form .inline input { flex: 1; min-width: 0; }
 .settings details summary { cursor: pointer; }

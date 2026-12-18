@@ -5,8 +5,9 @@
 //   "iso": "C:/PSP/ppsspp_win/memstick/PSP/GAME/ULUS10418.iso",       the game's disc image (ISO or CSO)
 //   "python": "C:/.../python.exe",                                     Python 3.12 with mido, numpy, miniaudio
 //   "at3tool": "C:/.../at3tool.exe",                                   Sony ATRAC3 encoder
-//   "mid2rbu": "C:/.../mid2rbu/mid2rbu.py"                             github.com/maodus/mid2rbu
-// }
+//   "mid2rbu": "C:/.../mid2rbu/mid2rbu.py",                            github.com/maodus/mid2rbu
+//   "charters": { "vocals": "classic" }                                the chart builder of each part (scripts/charters/;
+// }                                                                    a part not listed: "standard")
 // Missing keys fall back to what is detected (PPSSPP memory stick, the usual Python install, the tool's own folder).
 "use strict";
 const fs = require("fs");
@@ -19,6 +20,31 @@ const TOOLS = path.resolve(__dirname, "..");
 const FILE = process.env.PE_SETTINGS ? path.resolve(process.env.PE_SETTINGS) : path.join(TOOLS, "settings.json");
 const LOCAL = process.env.LOCALAPPDATA || path.join(process.env.USERPROFILE || "", "AppData", "Local");
 const KEYS = ["music", "iso", "python", "at3tool", "mid2rbu"];
+const PARTS = ["drums", "guitar", "bass", "vocals"];
+
+// Chart builders (scripts/charters/<part>_<name>.py): { drums: [{ id, label, about }], ... }, standard first
+const CHARTERS_DIR = path.join(__dirname, "charters");
+function charterModules() {
+  const out = {};
+  let files = [];
+  try { files = fs.readdirSync(CHARTERS_DIR); } catch { }
+  for (const p of PARTS) {
+    out[p] = files.filter(f => f.startsWith(p + "_") && f.endsWith(".py")).map(f => {
+      const src = fs.readFileSync(path.join(CHARTERS_DIR, f), "utf8"), id = f.slice(p.length + 1, -3);
+      const val = k => (new RegExp(`^${k} = "(.*)"`, "m").exec(src) || [])[1];
+      return { id, label: val("LABEL") || id, about: val("ABOUT") || "" };
+    }).sort((a, b) => (a.id !== "standard") - (b.id !== "standard") || a.id.localeCompare(b.id));
+  }
+  return out;
+}
+// The chosen builder of each part; unknown names fall back to "standard"
+function chartersOf(c) {
+  const mods = charterModules(), out = {};
+  for (const p of PARTS) out[p] = c && typeof c[p] === "string" && mods[p].some(m => m.id === c[p]) ? c[p] : "standard";
+  return out;
+}
+// "drums=standard,..." for --charters, or "" when every part uses its standard builder
+const chartersArg = c => PARTS.some(p => c[p] !== "standard") ? PARTS.map(p => `${p}=${c[p]}`).join(",") : "";
 
 function findPython() {
   if (process.env.RBU_PYTHON) return process.env.RBU_PYTHON;
@@ -48,11 +74,15 @@ function load() {
   try { s = JSON.parse(fs.readFileSync(FILE, "utf8")); } catch { }
   const d = DEFAULTS(), out = {};
   for (const k of KEYS) out[k] = typeof s[k] === "string" && s[k].trim() ? s[k].trim() : d[k];
+  out.charters = chartersOf(s.charters);
   return out;
 }
+// s.charters: the chart builders ({ part: name }); left out, the saved ones are kept
 function save(s) {
   const out = {};
   for (const k of KEYS) if (typeof s[k] === "string" && s[k].trim()) out[k] = s[k].trim();
+  const c = chartersOf(s.charters || load().charters);
+  if (PARTS.some(p => c[p] !== "standard")) out.charters = c;
   fs.writeFileSync(FILE, JSON.stringify(out, null, 2) + "\n");
   detected = null;
   return load();
@@ -87,8 +117,8 @@ function check(over = {}) {
   const isoNote = isoOk ? `disc image ${s.iso}` : s.iso ? `${s.iso} is not a Rock Band Unplugged (${game.GAME_ID}) disc image` : "no disc image found";
   if (m.mode === "disc") r.game = { ok: isoOk, mode: m, detail: isoOk ? `${m.label}: ${isoNote}; no official DLC in ${s.music || "(no MUSIC folder)"}` : `${m.label} (no official DLC found), and ${isoNote}`, url: URLS.game };
   else r.game = { ok: true, mode: m, detail: `${m.label}: ${m.coverage ? `${m.coverage.present} of the ${m.coverage.listed} DLC songs` : `${m.dlc} official DLC song folder${m.dlc > 1 ? "s" : ""}`} in ${s.music}; ${isoNote}`, url: URLS.game };
-  return { settings: s, checks: r, ok: Object.values(r).every(x => x.ok), configured: configured(), mode: m, detected: detectGame() };
+  return { settings: s, checks: r, ok: Object.values(r).every(x => x.ok), configured: configured(), mode: m, detected: detectGame(), charters: charterModules() };
 }
 
 const redetect = () => { detected = null; return detectGame(); };
-module.exports = { load, save, check, gameMode, configured, redetect, FILE, TOOLS, URLS };
+module.exports = { load, save, check, gameMode, configured, redetect, charterModules, chartersArg, PARTS, FILE, TOOLS, URLS };

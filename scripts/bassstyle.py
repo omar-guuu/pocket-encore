@@ -1,4 +1,4 @@
-"""Bass chart style by genre (FINDINGS §46), used by autochart.py for PART BASS.
+"""Bass chart style by genre (FINDINGS §46), used by charters/bass_standard.py.
 
     target(genre) -> {"held": share of held gems, "jump2": share of lane changes of 2+ lanes,
                       "steps": (semitones a melody step may span for 1 lane, for 2 lanes)}

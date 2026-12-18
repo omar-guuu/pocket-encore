@@ -1,7 +1,7 @@
 """Transcribes stems into a plain MIDI for autochart.py when a song has no MIDI (charting from stems alone).
 
     python stemchart.py <out.mid> --drums drums.wav [--bass bass.wav] [--guitar guitar.wav] [--fill fill.wav]
-                        [--bpm 140] [--report]
+                        [--bpm 140] [--report] [--charters drums=standard,...]
 
 Prints  STEMCHART {"offset": s, "bpm": x, ...}  = the audio time of MIDI tick 0 and the median tempo, for autochart.
 
@@ -13,7 +13,8 @@ How:
 - Triplet feel (beats.py: the drums play on the thirds of the beat): each beat is a dotted quarter (720 ticks) and
   the bars are 6/8, 9/8, 12/8..., the way the official charts write The Kill; the grid splits the beat in 6 (in 3
   when a beat is shorter than 0.45 s). In the stems' report "bpm" is then the MIDI's quarter-note tempo (1.5x).
-- Every 16th note of the grid (each beat split in four) is checked:
+- Every 16th note of the grid (each beat split in four) is checked by the part's chart builder (charters/, --charters;
+  the standard ones below):
   - drums (drumhits.py): onsets in the kick, snare-body and cymbal ranges, each judged against its own level, told
     apart by which range leads; GM notes 36 (velocity 110 strong kick, 80 kick, 30 maybe a kick), 38, 42, 49
     (crash: its highs still ring 0.25 s later). autochart.py decides which hits become gems.
@@ -23,13 +24,13 @@ How:
     it is clearly there.
 - Thresholds are relative to each stem's own level (AI-separated stems leak into each other, so a fixed threshold
   would turn bleed into notes).
-Tracks: 1 drums, 2 guitar, 3 bass (autochart's defaults); vocals come from the vocal stem (vocalchart.js)."""
+Tracks: 1 drums, 2 guitar, 3 bass (autochart's defaults); vocals come from the vocal stem (charters/transcribe_vocals.py)."""
 import argparse, json, math, os, sys, wave
 import numpy as np
 import mido
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))  # mksong runs python -I
 import beats as beats_mod
-import drumhits
+import charters
 
 SR, HOP, NFFT = 44100, 441, 2048
 FPS = SR / HOP
@@ -154,15 +155,17 @@ def yin(x, t, lo, hi, w=2048, thr=0.15):
     return SR / tau
 
 
-def fold(pitches, span=7):
-    """Octave errors: a pitch more than `span` semitones from the median of the last 8 is moved by octaves toward it."""
+def fold(pitches, span=7, lo=0, hi=127):
+    """Octave errors: a pitch more than `span` semitones from the median of the last 8 is moved by octaves toward it,
+    never out of lo..hi (the MIDI range the part is looked for in: without it a run of too-low readings dragged the
+    median, and every note after it, below MIDI note 0; Hysteria's fuzz bass)."""
     out = []
     for p in pitches:
         if out:
             med = float(np.median(out[-8:]))
-            while p - med > span:
+            while p - med > span and p - 12 >= lo:
                 p -= 12
-            while med - p > span:
+            while med - p > span and p + 12 <= hi:
                 p += 12
         out.append(p)
     return out
@@ -247,7 +250,7 @@ def pitched_notes(x, grid, lo_hz, hi_hz, band, rel=0.2, chords=False, mono=False
         elif (fill and act[i] and vals[i] >= FILL_REL * thr and (not hits or i - hits[-1] >= beat_steps * FILL_BEAT // 4)
               and vals[i] >= 0.6 * max(vals[max(0, i - 1)], vals[min(len(vals) - 1, i + 1)])):
             hits.append(i)  # a softer attack after a beat without a note, while the bass still sounds
-    ps = fold([pitch[i] for i in hits])
+    ps = fold([pitch[i] for i in hits], lo=midi_of(lo_hz), hi=midi_of(hi_hz))
     out = []
     for k, i in enumerate(hits):
         t = grid[i]
@@ -273,7 +276,9 @@ def main():
     ap.add_argument("--fill")
     ap.add_argument("--bpm", type=float)
     ap.add_argument("--report", action="store_true")
+    ap.add_argument("--charters", help="chart builder per part, e.g. drums=standard (charters/): who transcribes each stem")
     a = ap.parse_args()
+    ch = charters.load_all(a.charters)
 
     d = read_wav(a.drums)
     wavs = {"drums": d}
@@ -326,14 +331,11 @@ def main():
     tick = lambda t: int(round(np.interp(t, even, np.arange(len(even)) * BT)))
     sig = lambda l: (3 * l, 8) if trip else (l, 4)
 
-    # drums: kick / snare / hi-hat / crash hits on the grid (drumhits.py); the kick's velocity says how sure it is
-    drums = [(grid[j], n, v) for j, n, v in drumhits.notes(drumhits.detect(d, grid))]
-
-    parts = {}
-    if a.guitar:
-        parts["guitar"] = pitched_notes(wavs["guitar"], grid, 70, 700, (200, 4000), 0.3, chords=True)
-    if a.bass:
-        parts["bass"] = pitched_notes(wavs["bass"], grid, 35, 300, (40, 1000), 0.2, mono=True, fill=True, beat_steps=sub)
+    # each stem's notes on the grid, from its part's chart builder (charters/): drums kick / snare / hi-hat / crash
+    # hits (the kick's velocity says how sure it is), guitar and bass pitched notes
+    ctx = {"sub": sub}
+    parts = {p: ch[p].transcribe(wavs[p], grid, ctx) for p in ("drums", "guitar", "bass") if p in wavs}
+    drums = [(t, n, v) for t, _, notes in parts["drums"] for n, v in (x if isinstance(x, tuple) else (x, 100) for x in notes)]
 
     m = mido.MidiFile(type=1, ticks_per_beat=TPB)
     # tempo and time signature: one tempo per bar, a time signature wherever the bar length changes
@@ -366,7 +368,7 @@ def main():
             tr.append(msg.copy(time=tk - now)); now = tk
         tr.append(mido.MetaMessage("end_of_track", time=0))
         m.tracks.append(tr)
-    track("drums", [(t, 0.06, [(n, v)]) for t, n, v in drums], 9)
+    track("drums", parts["drums"], 9)
     track("guitar", parts.get("guitar", []), 0)
     track("bass", parts.get("bass", []), 1)
     track("vocals", [], 2)

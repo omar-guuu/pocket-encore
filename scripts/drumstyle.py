@@ -1,4 +1,4 @@
-"""Drum chart style by genre and tempo (FINDINGS §44), used by autochart.onsets_from_drums.
+"""Drum chart style by genre and tempo (FINDINGS §44), used by charters/drums_standard.py.
 
     target(genre, bpm) -> {"gpb": gems per beat, "off8": share of gems between the 8ths, "chords": share of 2-gem chords}
 

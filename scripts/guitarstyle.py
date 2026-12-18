@@ -1,4 +1,4 @@
-"""Guitar chart style by genre and tempo (FINDINGS §45), used by autochart.py for PART GUITAR.
+"""Guitar chart style by genre and tempo (FINDINGS §45), used by charters/guitar_standard.py.
 
     target(genre, bpm) -> {"gpb": gems per beat, "off8": share of gems between the 8ths, "chords": share of chords,
                            "held": share of held gems (sustains)}

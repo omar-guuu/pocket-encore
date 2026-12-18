@@ -1272,3 +1272,19 @@ User, after the bass fix (§47, "great, no gaps anymore"): continue with the voc
   held distance to each song's official .092 -> .063 (the all-songs median would give .065).
 - Not steered: gems per second (ours still lower than official), lane moves (distance .088 / .097), vocal chords
   (official 0-21 % by genre; the transcription gives one note per syllable).
+
+## 50. Chart builders, and an octave bug in the bass and guitar pitches (2026-12-16)
+
+The charting is split into one module per part (`scripts/charters/`, RBU_CUSTOM_SONGS §3 "Chart builders"). The
+standard modules are the 0.7.0 code moved as it was: on the 22 official songs' stems, stemchart's MIDI, the vocal
+syllables and autochart's chart are byte for byte the same before and after the split. Vocals also get Classic
+(vocalchart.js, syllables on 16ths, the usual held rule): The Kill 215 Expert vocal gems, all on the 16th grid;
+Standard 284, 4 on it.
+
+Bug found on the way: `stemchart.fold` (octave errors) moves each note by octaves toward the median of the last 8
+notes it already moved, so a run of too-low readings dragged the median, and every note after it, further down: on
+Hysteria's fuzz bass below MIDI note 0, and stemchart crashed (mido: data byte must be in range 0..127). Most songs
+had a shorter slide: Afterlife's bass sat at MIDI 22 (29 Hz), below the 35 Hz the bass is looked for in, where it
+should be 34. Fix: a fold never takes a note out of the part's own pitch range (bass 35-300 Hz, guitar 70-700 Hz).
+Note times don't change; pitches (so lanes) do. On the 15 songs both runs finished, Expert bass lane F1 vs the
+official charts .222 -> .230 (8 songs up, Bring Me to Life .210 -> .200); guitar unchanged (.261).

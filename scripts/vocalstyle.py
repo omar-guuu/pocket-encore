@@ -1,4 +1,4 @@
-"""Vocal chart style by genre (FINDINGS §49), used by autochart.py for PART VOCALS.
+"""Vocal chart style by genre (FINDINGS §49), used by charters/vocals_standard.py.
 
     target(genre) -> {"held": share of held vocal gems}
 

@@ -155,7 +155,8 @@ Our scripts (`rbu-tools\scripts`), in pipeline order:
 | chart | `align.js` | plain MIDI: finds the start offset and tempo against the drum stem |
 | chart | `stemchart.py` | no MIDI: transcribes the stems (tempo, downbeat, drums kick/snare/hi-hat/crash, bass and guitar notes) into a plain MIDI for autochart |
 | chart | `autochart.py` | plain MIDI → Rock Band chart (lanes, chords, sustains, overdrive, solos, intro) |
-| chart | `vocalchart.py` | vocal notes from the vocal stem (songs charted from stems, rap/spoken parts; replaced `vocalchart.js`) |
+| chart | `charters\` | the **chart builders**: one module per part (drums, guitar, bass, vocals), chosen in Settings; each transcribes its stem and picks the Expert gems (below) |
+| chart | `vocalchart.py` | vocal notes from the vocal stem (songs charted from stems, rap/spoken parts); the standard vocals builder's transcription (`vocalchart.js`: the classic one) |
 | chart | `reduce.py` | Hard/Medium/Easy from Expert, like the official charts |
 | chart | `chartimport.py` | REAPER/RB MIDI → 480 ticks per beat, PART KEYS → vocals |
 | chart | `beatmatch.js` | `.rbu` + donor → `BEATMATCH.STR.EDAT` (song end, music stop, ATM hash, solos); `verify` |
@@ -203,7 +204,10 @@ stand in plain words, with one button for the next step. Nothing on the memory s
   a link to run the first-time setup again), **Look** (System Default, Light or Dark), **Editing** (the Advanced Edit
   Mode switch) and **Tools** (Node, Python and its packages, mid2rbu, at3tool: found or not, with a download link or
   command for each missing piece). Paths are saved in `rbu-tools\settings.json`. The tool paths are read-only (🔒) in
-  Easy Edit Mode unless one is missing. Builds are refused until everything is found.
+  Easy Edit Mode unless one is missing. Builds are refused until everything is found. **Chart builders**: a menu per
+  part (Drums, Guitar, Bass, Vocals) choosing how it is charted when a song is made from its audio tracks or a plain
+  MIDI (see "Chart builders" below); saved in `settings.json` as `"charters"`. Songs a change affects show "changed
+  since build" until rebuilt; edited charts and Rock Band-format MIDIs are not affected.
 - **Songs** (the start page): **Make a new song**, a summary of your memory stick (**See memory stick**) and **Share &
   Packs**, then your songs (`songs\Z*\song.json`) as cards with their state: not made yet, changes not in the game yet
   (from a hash of the inputs stored in `build\inputs.json`), on the memory stick, or not added in game. Search and sort
@@ -381,7 +385,7 @@ stand in plain words, with one button for the next step. Nothing on the memory s
    }
    ```
    - Stems: any WAV (16/24/32-bit or float, any sample rate, mono or stereo). A missing part is silent;
-     `fill` = everything else (backing track). Optional: `"loudness"` (default −14 LUFS), `"gain"` (manual dB, turns the loudness stage off), `"tail"` (default 6 s),
+     `fill` = everything else (backing track). Optional: `"loudness"` (default: as loud as the song goes cleanly, at least −14 LUFS), `"gain"` (manual dB, turns the loudness stage off), `"tail"` (default 6 s),
      `"preview": { "start": 60 }` or `false`, `"donor"` (default SHESNOTTHERE), `"dropSolos": true`.
    - `"starsScale": 1.2`: star cutoffs x this (the build estimates the maximum score from the notes, overdrive
      phrases and song length, fitted on the official charts; FINDINGS §33). To tune a
@@ -521,6 +525,33 @@ What it does:
   A database folder without a chart works (confirmed in game 2026-11-07: Push It listed and played from ZZCUSTOMDB).
 - Re-run from a later stage with `--from chart` or `--from db` (earlier outputs stay in `songs\Z<NAME>\build\`).
 
+### Chart builders (since 2026-12-16)
+
+How each part is charted lives in one module per part in `scripts\charters\`, named `<part>_<name>.py`
+(`drums_standard.py`, `guitar_standard.py`, `bass_standard.py`, `vocals_standard.py`, `vocals_classic.py`).
+Pocket Encore's **Settings → Chart builders** picks one per part (saved in `settings.json` as
+`"charters": { "vocals": "classic" }`; a part not listed uses `standard`), and mksong passes the choice to
+`stemchart.py`, `charters\transcribe_vocals.py` and `autochart.py` as `--charters drums=standard,...`.
+
+| Part | Module | What it does |
+|---|---|---|
+| Drums | Standard | `drumhits.py` hits; kick and snare always, cymbals on accents, fills and rolls, genre style (`drumstyle.py`) |
+| Guitar | Standard | `stemchart.pitched_notes` (power chords); lanes follow the melody, chord and held shares by genre (`guitarstyle.py`) |
+| Bass | Standard | `stemchart.pitched_notes` with the gap fill; lanes follow the melody, held and jumps by genre (`bassstyle.py`) |
+| Vocals | Standard | `vocalchart.py` (legato syllables), each syllable where it is sung, held share by genre (`vocalstyle.py`) |
+| Vocals | Classic | `vocalchart.js` (level rises only), syllables snapped to 16ths, the usual held rule: the charts of 0.6 |
+
+What a module provides (details in `charters\__init__.py`): `LABEL` and `ABOUT` (the Settings menu reads them),
+`transcribe` (stem → notes, when charting from stems; vocals: stem → syllables JSON) and `chart` (notes → Expert gems
+`[(tick, length, {lanes})]`; vocals also `chart_sung` for the syllables), and `held` (share of held gems, or None).
+A function a module leaves out comes from the part's standard module, so a new idea can replace only the
+transcription or only the charting. To try one: copy `<part>_standard.py` to `<part>_<name>.py`, change `LABEL`,
+`ABOUT` and the logic, then pick it in Settings and rebuild a song (or run autochart with `--charters`).
+Shared by every module, outside them: tempo and time signature (`beats.py`), lining up a MIDI (`align.js`,
+`partsync.py`), the intro before a MIDI starts, thumbs for fast runs, Hard/Medium/Easy (`reduce.py`), overdrive,
+solos and held-note tails (`autochart.py`). Lane helpers shared by the standard guitar, bass and vocals modules are
+in `charters\melody.py`.
+
 ### By hand (what mksong runs)
 Paths: `M` = `C:\PSP\ppsspp_win\memstick\PSP\GAME\ULUS10418\MUSIC`; scripts in `rea-work\rbu-tools\scripts`;
 `at3tool` in `rbu-tools\at3tool`; `mid2rbu` in `rbu-tools\mid2rbu`.
@@ -631,6 +662,11 @@ limiter driven by the sum (5 ms lookahead, 80 ms release) applies the same gain 
 balance between parts is kept and neither the sum nor any track clips. Ceiling −1.5 dBFS, because ATRAC3 encoding
 overshoots peaks by about 1 dB. A second pass makes up the loudness the limiter takes away. Result after encoding:
 Push It −14.1 LUFS, peak −0.2 dBFS; Handlebars −14.1 LUFS, peak +0.1 dBFS (official: up to +0.3).
+Since 2026-12-16, without `"loudness"` in song.json each song goes **as loud as it goes cleanly**: the most gain
+with the limiter taking at most 1 dB (only the peaks), but never quieter than −14 LUFS (a song that needs more
+limiting to get there is limited as before). Mastered stems are already near the ceiling (Roman Holiday −13.6 LUFS,
++0.4 dB); others go louder than the official songs (Beautifully −12.2, S!CK −11.6). `"loudness"` or `"gain"` set
+by hand are used as they are.
 
 ---
 
@@ -796,14 +832,9 @@ when every track has passed its end (the lanes hide).
 
 ## 9. Open questions / next steps
 
-- TODO (important, added 2026-12-16; not started, don't build yet): **modular chart builders**, one module per
-  instrument (drums, bass, guitar, vocals), so the logic that analyzes and charts each instrument can be swapped
-  without touching the others, and the module for each instrument can be chosen in the app's Settings. Today the
-  logic is spread over shared scripts: drums in `drumhits.py` + `autochart.onsets_from_drums`, bass and guitar in
-  `stemchart.pitched_notes` + `autochart.onsets_from_pitched`, vocals in `vocalchart.py` (from the stem) or
-  autochart (from a MIDI); tempo/meter (`beats.py`) and Hard/Medium/Easy (`reduce.py`) are shared by all.
-  Each module would take the song's stems or MIDI track plus the shared beat grid, and return Expert gems; the
-  current logic becomes the default module of each instrument, and new ones can be tried side by side.
+- Done (2026-12-16): **modular chart builders** (`scripts\charters\`, see "Chart builders" in §3), one module per
+  instrument, chosen in Settings → Chart builders. Standard = the 0.7.0 logic (same charts, byte for byte, on the 22
+  official songs); vocals also has Classic (vocalchart.js, before 0.7.0). Next: try new modules side by side.
 - Done (decided 2026-11-27): the Easy Edit / Advanced Edit split. Advanced only: Effects & Band Anims singer mic
   changes and guitarist/bassist clips; Song info → Advanced settings (lead-in, stars scale, preview, guitar chords,
   loudness); the song.json tab; the tool paths in Settings; on the Chart tab, editing Hard/Medium/Easy by hand (the
@@ -817,7 +848,6 @@ when every track has passed its end (the lanes hide).
 - Done: in-game screenshots of all 15 screen effects for the Effects & Band Anims preview box, in
   `pocketencore\public\fx\` (list in `pocketencore\public\fx\README.md`).
 - Solos are supported (format matched on all official charts); first in-game test: Handlebars (guitar intro solo).
-- Vocals from a stem (vocalchart.js) are new; first test: Handlebars.
 - Vocals are charted from the synth line (no real vocal part in the source MIDI); kick notes are ignored.
 - Meaning of JB record +0xF4 / +0xB4, and of donor data still copied unchanged (root +0x28..+0x4c per-track one-bar
   lists, root +0x70 segment, drum 16-entry lists). None has caused problems so far.

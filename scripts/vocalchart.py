@@ -3,8 +3,9 @@
     python vocalchart.py <vocals.wav 44.1 kHz mono 16-bit (prepwav output)> <out.json> [--start s] [--end s]
                          [--bg-db 15] [--keep-all]
 
-Output: {"notes": [{"t": s, "d": s, "lane": 0..3}, ...]}, read by autochart.py --vocal-events. Replaces vocalchart.js
-(FINDINGS §49), with the same output and the same filters, and more of the syllables:
+Output: {"notes": [{"t": s, "d": s, "lane": 0..3}, ...]}, read by autochart.py --vocal-events. The standard vocals chart
+builder's transcription (charters/vocals_standard.py; vocalchart.js is the classic one), FINDINGS §49: same output
+and filters as vocalchart.js, and more of the syllables:
 - Syllables: 10 ms frames. A syllable starts where the level rises >= RISE_DB over 30 ms (a new word after a gap) or
   where the spectrum changes (rise of the log spectrum, 150 Hz-8 kHz, a local peak >= FLUX_K x its 90th percentile:
   the next syllable of a legato line, whose level never dips), at least MIN_GAP_F frames after the previous one, in
@@ -67,6 +68,12 @@ def main():
     ap.add_argument("--start", type=float); ap.add_argument("--end", type=float)
     ap.add_argument("--bg-db", type=float, default=15.0); ap.add_argument("--keep-all", action="store_true")
     a = ap.parse_args()
+    transcribe(a.wav, a.out, a.start, a.end, a.bg_db, a.keep_all)
+
+
+def transcribe(wav, out, start=None, end=None, bg_db=15.0, keep_all=False):
+    """The syllables of a vocal stem -> out (JSON); the standard vocals chart builder (charters/vocals_standard.py)."""
+    a = argparse.Namespace(wav=wav, out=out, start=start, end=end, bg_db=bg_db, keep_all=keep_all)
     x = read_wav(a.wav)
     lev, flux, hz = analyse(x)
     F = len(lev)
