@@ -202,7 +202,7 @@ stand in plain words, with one button for the next step. Nothing on the memory s
   - When the mode changes (DLC added or removed), the Songs page says the song database needs rebuilding: rebuild any
     song, then apply on the Memory stick page so the new `ZZCUSTOMDB` goes there.
 - **Settings** (was Setup): **Your game** (the PPSSPP memory stick's MUSIC folder and the disc image, with **Choose…**;
-  a link to run the first-time setup again), **Look** (System Default, Light or Dark), **Editing** (the Advanced Edit
+  a link to run the first-time setup again), **Look** (System Default, Light or Dark, and the Colors: Encore, the default, Classic, Stage, Denim or Highway), **Editing** (the Advanced Edit
   Mode switch) and **Tools** (Node, Python and its packages, mid2rbu, at3tool: found or not, with a download link or
   command for each missing piece). Paths are saved in `rbu-tools\settings.json`. The tool paths are read-only (🔒) in
   Easy Edit Mode unless one is missing. Builds are refused until everything is found. **Chart builders**: a menu per

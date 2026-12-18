@@ -178,6 +178,12 @@ function applyTheme() {
 THEME_MQ.addEventListener("change", () => { if (themePref() === "auto") applyTheme(); });
 // the choice lives on Settings → Look (System Default / Light / Dark)
 function setTheme(p) { try { localStorage.peTheme = p; } catch { } applyTheme(); }
+// color themes (Settings → Look → Colors): [id, name, swatches (background, panel, accent, brand) in dark]; Encore is the default
+const PALETTES = [["encore", "Encore", ["#0d0f0e", "#1e2952", "#3a7fc3", "#a6272c"]], ["classic", "Classic", ["#15171c", "#262a33", "#f0a030", "#9aa1ad"]],
+  ["stage", "Stage", ["#130e17", "#281f30", "#ff5c93", "#b6a8c2"]], ["denim", "Denim", ["#101a30", "#1f2e50", "#ffc04d", "#a9b6d1"]],
+  ["highway", "Highway", ["#0c1116", "#1c2530", "#45cfff", "#9aa8b7"]]];
+function palettePref() { let c; try { c = localStorage.pePalette; } catch { } return PALETTES.some(p => p[0] === c) ? c : "encore"; }
+function setPalette(c) { try { localStorage.pePalette = c; } catch { } document.documentElement.dataset.palette = palettePref(); window.dispatchEvent(new Event("themechange")); }
 
 // the top bar: the section of the page on screen is highlighted
 function markNav(h) {
@@ -465,7 +471,7 @@ async function showSetup() {
   const adv = window.editMode() === "advanced", lockTools = !adv && !missing.length;
   const fix = k => { const c = s.checks[k], [n, what] = CHECK_NAME[k];
     return `<li><b>${n}</b> wasn't found (${what}). ${c.url ? (c.url.startsWith("http") ? `<a href="${esc(c.url)}" target="_blank">Where to get it</a>` : esc(c.url)) : ""}</li>`; };
-  const [gTitle, gText] = gameText(s.mode), theme = themePref();
+  const [gTitle, gText] = gameText(s.mode), theme = themePref(), palette = palettePref();
   const path = (id, label, val, dir, locked) => `<label for="s_${id}">${label}</label><span class="inline"><input type="text" id="s_${id}" value="${esc(val)}" ${locked ? "disabled" : ""}><button onclick="pickInto('#s_${id}'${dir ? ", null, true" : ""})" ${locked ? "disabled" : ""}>Choose…</button></span>`;
   $("#main").innerHTML = `<div class="settings"><h1>Settings</h1>
     ${missing.length ? `<section class="notice bad"><h2>Pocket Encore needs ${missing.length > 1 ? missing.length + " more things" : "one more thing"}</h2>
@@ -479,6 +485,8 @@ async function showSetup() {
         <p class="small dim">A PSP connected by USB is found by itself on the Memory stick page. <a href="#/welcome" onclick="OB.step=0;OB.check=null;OB.settings=null">Run the first-time setup again</a></p></section>
       <section class="panel"><h2>Look</h2>
         <div class="seg" role="radiogroup" aria-label="Theme">${[["auto", "System Default"], ["light", "Light"], ["dark", "Dark"]].map(([k, n]) => `<button role="radio" data-theme-set="${k}" class="${theme === k ? "on" : ""}" aria-checked="${theme === k}">${n}</button>`).join("")}</div>
+        <div class="palettes" role="radiogroup" aria-label="Colors">${PALETTES.map(([k, n, sw]) => `<button role="radio" data-palette-set="${k}" class="${palette === k ? "on" : ""}" aria-checked="${palette === k}"><span class="chips" aria-hidden="true">${sw.map(c => `<i style="background:${c}"></i>`).join("")}</span>${n}${k === "encore" ? ` <span class="small dim">(default)</span>` : ""}</button>`).join("")}</div>
+        <p class="small dim">Colors change the app's look only: the chart editor, the highway and the lane colors stay the same in every theme.</p>
         <h2 class="gap">Editing</h2>
         <label class="sw"><input type="checkbox" id="s_adv" data-noguard="1" ${adv ? "checked" : ""}><span>Advanced Edit Mode</span></label>
         <p class="small dim">Off (Easy Edit Mode) keeps settings that are easy to get wrong read-only and marked 🔒. Turning it on asks first. <a href="#/help/editmodes">What changes?</a></p></section>
@@ -498,6 +506,10 @@ async function showSetup() {
   document.querySelectorAll("[data-theme-set]").forEach(b => b.onclick = () => {
     setTheme(b.dataset.themeSet);
     document.querySelectorAll("[data-theme-set]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
+  });
+  document.querySelectorAll("[data-palette-set]").forEach(b => b.onclick = () => {
+    setPalette(b.dataset.paletteSet);
+    document.querySelectorAll("[data-palette-set]").forEach(x => { const on = x === b; x.classList.toggle("on", on); x.setAttribute("aria-checked", on); });
   });
   $("#s_adv").onchange = async e => { e.target.checked = window.editMode() === "advanced"; await setEditMode(window.editMode() === "advanced" ? "easy" : "advanced"); };
   const saveSetup = async () => {

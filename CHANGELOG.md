@@ -2,6 +2,15 @@
 
 What changed in each version of Pocket Encore. The newest version is first.
 
+## Unreleased
+
+### Color themes
+- **Settings → Look → Colors**: five color themes, each in light and dark: **Encore** (the new default, navy and blue
+  with a red brand band), **Classic** (the colors until now), **Stage**, **Denim** and **Highway**. The choice is
+  remembered and applied before the first paint.
+- Primary buttons stand out more in every theme except Classic, and their text keeps 4.5:1 contrast.
+- The chart editor, the highway and the lane colors keep their colors in every theme.
+
 ## 0.7.0 Beta (2026-12-16)
 
 Better automatic charts: songs made from the stems follow the song's tempo and time signature, and each part is

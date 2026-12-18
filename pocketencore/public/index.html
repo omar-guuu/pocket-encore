@@ -5,9 +5,10 @@
 <title>Pocket Encore</title>
 <link rel="icon" href="/rbu.ico">
 <script>
-// theme before the first paint (no flash): the saved choice, or Auto = Windows' light/dark setting
-(function () { var p; try { p = localStorage.peTheme; } catch (e) {} p = p || "auto";
-  document.documentElement.dataset.theme = p === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : p; })();
+// theme before the first paint (no flash): the saved choice, or Auto = Windows' light/dark setting; the color theme, or Encore
+(function () { var p, c; try { p = localStorage.peTheme; c = localStorage.pePalette; } catch (e) {} p = p || "auto";
+  document.documentElement.dataset.theme = p === "auto" ? (matchMedia("(prefers-color-scheme: light)").matches ? "light" : "dark") : p;
+  document.documentElement.dataset.palette = /^(encore|classic|stage|denim|highway)$/.test(c || "") ? c : "encore"; })();
 </script>
 <link rel="stylesheet" href="/style.css">
 </head>
