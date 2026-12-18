@@ -11,6 +11,11 @@ What changed in each version of Pocket Encore. The newest version is first.
 - Primary buttons stand out more in every theme except Classic, and their text keeps 4.5:1 contrast.
 - The chart editor, the highway and the lane colors keep their colors in every theme.
 
+### New icon
+- Pocket Encore has its own icon: the note highway seen head-on, with a red, a yellow and a green gem in their lanes.
+  It shows next to the name in the top bar, on the first-time setup, in the window, the installer and the shortcuts
+  (`pocketencore.ico` and `pocketencore.svg` replace `rbu.ico`).
+
 ## 0.7.0 Beta (2026-12-16)
 
 Better automatic charts: songs made from the stems follow the song's tempo and time signature, and each part is

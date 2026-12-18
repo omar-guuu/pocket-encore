@@ -61,7 +61,10 @@ textarea { width: 100%; padding: 6px; font-family: Consolas, monospace; font-siz
 .mono { font-family: Consolas, monospace; }
 
 header#top { display: flex; align-items: center; gap: 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-.brand { font-weight: 700; color: var(--text); font-size: 16px; }
+.brand { font-weight: 700; color: var(--text); font-size: 16px; display: inline-flex; align-items: center; gap: 8px; }
+.brand img { display: block; border-radius: 5px; }
+.oblogo { display: flex; align-items: center; gap: 14px; }
+.oblogo img { flex: none; border-radius: 12px; }
 #crumb { color: var(--dim); }
 #crumb a { text-decoration: underline; text-underline-offset: 2px; }
 main { padding: 16px; }

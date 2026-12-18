@@ -356,7 +356,7 @@ async function showWelcome() {
   const c = OB.check, s = OB.settings, m = c.mode;
   let body = "", next = "Next", canNext = true;
   if (OB.step === 0) {
-    body = `<h2>Welcome to Pocket Encore</h2>
+    body = `<h2 class="oblogo"><img src="/pocketencore.svg" alt="" width="56" height="56">Welcome to Pocket Encore</h2>
       <p>Pocket Encore makes custom songs for <b>Rock Band Unplugged</b> on PSP (played with PPSSPP): pick the stems of a
       song, let it chart the four parts, edit the gems and effects with the music playing, and build the files the game
       loads, with no plugin and no cheats.</p>
