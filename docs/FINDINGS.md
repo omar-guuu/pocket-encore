@@ -1288,3 +1288,24 @@ had a shorter slide: Afterlife's bass sat at MIDI 22 (29 Hz), below the 35 Hz th
 should be 34. Fix: a fold never takes a note out of the part's own pitch range (bass 35-300 Hz, guitar 70-700 Hz).
 Note times don't change; pitches (so lanes) do. On the 15 songs both runs finished, Expert bass lane F1 vs the
 official charts .222 -> .230 (8 songs up, Bring Me to Life .210 -> .200); guitar unchanged (.261).
+
+## 51. Judging lanes without the official layout (2026-12-18)
+
+User: in Rock Band Unplugged a lane is not tied to an instrument piece (as in the plastic-instrument games); the
+charters take creative freedom per song, e.g. a steady stream of one lane for the kick in one song and another lane
+in the next. So "the same lane as the official gem" (the per-lane F1 used since §41) is the wrong yardstick: a good
+chart with another layout scores near zero on those gems (§43 already found the kick on lane 2 in 15 of 22 songs, on
+3 or 0 in the rest).
+- scripts/chartbench.py (build + score, RBU_CUSTOM_SONGS §3 "Chart builders"). Drums **layout**: per song, the lane F1
+  after the renaming of our 4 lanes (of 24) that fits the official chart best. Guitar, bass, vocals **moves**: for
+  two official gems in a row that both have one of ours within 50 ms, the direction (up / down / same lane, chords
+  by their middle lane) agrees; **chance** = the agreement if the directions were picked at random in our and the
+  official shares.
+- Standard builders on the 22 official songs (the 0.7.0 charts with the §50 fix; same numbers as the old bench for
+  timing and same lane): drums timing .903, layout .489 (same lane .437; 11 songs keep our order, Feed the Tree and
+  Under the Bridge .17/.20 -> .56/.46 renamed); guitar timing .766, moves .405 vs chance .361 (same lane .262); bass
+  .800, moves .487 vs .346 (.236); vocals .596, moves .459 vs .334 (.229).
+- So guitar lane moves are barely better than random against the official charts, bass and vocals clearly better. The
+  guitar's lanes are the first thing to work on (plan in RBU_CUSTOM_SONGS §9).
+- chartbench build reproduces the earlier charts byte for byte (The Kill, Just a Girl); Classic vocals on those two:
+  timing .538 -> .519, moves .424 -> .398.

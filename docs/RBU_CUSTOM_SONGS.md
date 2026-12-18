@@ -157,6 +157,7 @@ Our scripts (`rbu-tools\scripts`), in pipeline order:
 | chart | `autochart.py` | plain MIDI → Rock Band chart (lanes, chords, sustains, overdrive, solos, intro) |
 | chart | `charters\` | the **chart builders**: one module per part (drums, guitar, bass, vocals), chosen in Settings; each transcribes its stem and picks the Expert gems (below) |
 | chart | `vocalchart.py` | vocal notes from the vocal stem (songs charted from stems, rap/spoken parts); the standard vocals builder's transcription (`vocalchart.js`: the classic one) |
+| chart | `chartbench.py` | chart builders on the official songs' stems, scored against the official Expert charts (below, "Chart builders") |
 | chart | `reduce.py` | Hard/Medium/Easy from Expert, like the official charts |
 | chart | `chartimport.py` | REAPER/RB MIDI → 480 ticks per beat, PART KEYS → vocals |
 | chart | `beatmatch.js` | `.rbu` + donor → `BEATMATCH.STR.EDAT` (song end, music stop, ATM hash, solos); `verify` |
@@ -547,6 +548,27 @@ What a module provides (details in `charters\__init__.py`): `LABEL` and `ABOUT` 
 A function a module leaves out comes from the part's standard module, so a new idea can replace only the
 transcription or only the charting. To try one: copy `<part>_standard.py` to `<part>_<name>.py`, change `LABEL`,
 `ABOUT` and the logic, then pick it in Settings and rebuild a song (or run autochart with `--charters`).
+
+**Trying a builder against the official charts** (`scripts\chartbench.py`; needs `reaper\official\<SONG>\`, made
+from your own disc: the official chart `<SONG>.mid`, the five stems, and `genres.json` with each song's genre):
+
+    python scripts\chartbench.py build OUT_STD
+    python scripts\chartbench.py build OUT_NEW --charters guitar=mine
+    python scripts\chartbench.py score OUT_STD OUT_NEW [--per-song]
+
+`build` runs the official stems through stemchart, the vocal transcription and autochart as mksong does (`--half 0`
+or `1` for every other song, `--songs A,B` for a few, `--scripts DIR` for another copy of the scripts); `score`
+prints each part's measures, `A -> B` with two folders, and the songs that got clearly worse. Rock Band Unplugged's
+charters choose each song's lanes freely (the kick is on the third lane in most songs, on the fourth or the first in
+others), so the bench does not ask for the official lanes:
+- **timing**: our gems at the official gem times (within 50 ms, any lane).
+- **layout** (drums): lanes compared after renaming ours in the way that fits the song best, so a sound keeping a lane
+  of its own counts, whichever lane it is.
+- **moves** (guitar, bass, vocals): between two official gems in a row, we go the same way (up, down, same lane);
+  printed with the chance level (moves picked at random in the same shares).
+- **same lane**: the official lanes exactly (the old measure; for reference only).
+- **style distance**: how far each chart's gems a second, chords, held gems, repeated lanes and 2+ lane jumps are from
+  its own official chart.
 Shared by every module, outside them: tempo and time signature (`beats.py`), lining up a MIDI (`align.js`,
 `partsync.py`), the intro before a MIDI starts, thumbs for fast runs, Hard/Medium/Easy (`reduce.py`), overdrive,
 solos and held-note tails (`autochart.py`). Lane helpers shared by the standard guitar, bass and vocals modules are
@@ -835,6 +857,30 @@ when every track has passed its end (the lanes hide).
 - Done (2026-12-16): **modular chart builders** (`scripts\charters\`, see "Chart builders" in §3), one module per
   instrument, chosen in Settings → Chart builders. Standard = the 0.7.0 logic (same charts, byte for byte, on the 22
   official songs); vocals also has Classic (vocalchart.js, before 0.7.0). Next: try new modules side by side.
+- **Chart builders plan** (2026-12-18). Goal: charts fun to play and re-play, close to the official ones; kick and
+  snare always there, the bass almost never stops. Lanes are a free choice per song in Unplugged (no plastic
+  instruments, only the PSP's buttons), so a builder is judged on timing, layout, moves and style, not on copying
+  the official lanes (`chartbench.py`, "Chart builders" in §3). Standard today (22 official songs, Expert): drums
+  timing .903, layout .489; guitar timing .766, moves .405 (chance .361); bass .800, moves .487 (chance .346); vocals
+  .596, moves .459 (chance .334).
+  Each new builder: write it as `<part>_<name>.py` (Standard stays as it is) → bench it against Standard (no song
+  clearly worse) → build the user's songs with it and install them → the user plays them and decides: keep as an
+  option, drop, or fold into Standard (to decide when the first one wins).
+  0. Done (2026-12-18): `chartbench.py` with the layout-free measures.
+  1. Guitar, then bass: **moves** (replaces only `chart`). Learn how official charts turn melody steps into lane
+     moves (our transcribed pitches next to the official gems), tuned on half the songs and checked on the other
+     half. Guitar first: its moves are barely above chance.
+  2. **Repeated sections charted the same** (all parts): find the sections that come back (choruses) and give them one
+     chart, from the cleanest pass, as the official charts do. A shared helper the builders can use.
+  3. Vocals: **more syllables** (split long syllables where the pitch moves; official density 1.75 gems/s, ours 1.44)
+     and two-note gems in the genres that use them (Classic Rock, Grunge, Nu-Metal: 12-21 %).
+  4. Drums: **groove** (each section's bar pattern kept steady) and **a layout per song** (which lane the kick, snare,
+     hi-hat and crashes use, chosen per song as the official charters do; the standard builder uses one layout for
+     every song). Kick and snare keep their own lanes within the song.
+  5. Guitar: **simple** (fewer chords, smaller jumps; density from the song itself) for songs like The Kill; judged by
+     playing, not by the bench.
+  Later, maybe: another transcriber for `transcribe` (an open-source pitch model for guitar and bass; a big install)
+  if 1-2 do not move the scores.
 - Done (decided 2026-11-27): the Easy Edit / Advanced Edit split. Advanced only: Effects & Band Anims singer mic
   changes and guitarist/bassist clips; Song info → Advanced settings (lead-in, stars scale, preview, guitar chords,
   loudness); the song.json tab; the tool paths in Settings; on the Chart tab, editing Hard/Medium/Easy by hand (the
