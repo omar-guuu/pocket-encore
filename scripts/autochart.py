@@ -138,9 +138,46 @@ SUS = {"instrument": dict(src_min=480, min=240, max=0.15, gap_ms=0),
        "vocals": dict(src_min=240, min=200, max=0.30, gap_ms=300)}
 
 
+# share "rules" (the "Rules" chart builders, work/Rules/General Rules.md from the RBN authoring guides): a note is held
+# when its tail, ending the standard 16th before the next gem, is longer than a 16th; no share cap, tails never
+# overlap. So a plain 8th (an 8th minus the 16th gap = a 16th) stays a tap, a dotted 8th or longer is held. (Using the
+# rules' smallest gap, a 32nd, held every 8th of a MIDI part: Push It 100 % of its guitar and bass, FINDINGS §54.)
+# Unheld gems stay 30 ticks (a 64th). Vocals keep their 300 ms before the next gem (official Unplugged vocal charts
+# never leave less).
+RULES_MIN = TPB // 4
+
+
+def rules_tail(d, room):
+    """Tail of a gem lasting d under the authoring rules, given the room before the next gem (0: not held)."""
+    tail = min(d, room)
+    return tail if tail > RULES_MIN else 0
+
+
+def sixteenth_spacing(events, timing, name):
+    """The authoring rules' spacing ("Rules" chart builders, MIN_SPACING): no two Expert gems closer than a 16th. Of two
+    gems too close, the one on the stronger beat stays (then a chord, then the earlier one)."""
+    out, dropped = [], 0
+    for e in sorted(events, key=lambda e: e[0]):
+        if out and e[0] - out[-1][0] < TPB // 4:
+            a = out[-1]
+            ka = (timing.strength(a[0]), len(a[2]) > 1)
+            kb = (timing.strength(e[0]), len(e[2]) > 1)
+            if kb > ka:
+                out[-1] = e
+            dropped += 1
+            continue
+        out.append(e)
+    if dropped:
+        print(f"{name}: {dropped} gems closer than a 16th to the one before left out (authoring rules)")
+    return out
+
+
 def held_notes(ex, rule, gap, share=None):
     """Expert gems that may be held: {tick: source length}. share (a style's held share, guitarstyle.py): notes of half
-    a beat or more with room after them qualify, and the longest up to that share are kept; otherwise the rule's."""
+    a beat or more with room after them qualify, and the longest up to that share are kept; otherwise the rule's.
+    share "rules": every note longer than a 16th (the tail is checked per difficulty, track_from)."""
+    if share == "rules":
+        return {t: d for t, d, _ in ex if d > RULES_MIN}
     src_min = rule["min"] if share is not None else rule["src_min"]
     held = {}
     for i, (t, d, _) in enumerate(ex):
@@ -162,11 +199,21 @@ def track_from(name, per_diff, base_shift=0, kicks=None, overdrive=(), solos=(),
     for diff, events in per_diff.items():
         base = DIFF_BASE[diff] + base_shift
         mine = {}
-        if rule:
+        rules = rule and held_share == "rules"
+        if rules:
+            mine = {t: d for t, d, _ in events if d > RULES_MIN}  # this difficulty's own lengths, no share cap
+        elif rule:
             ts = [t for t, _, _ in events if t in held]
             mine = {t: held[t] for t in sorted(ts, key=lambda t: -held[t])[:int(len(events) * rule["max"])]}
         for i, (t, d, lanes) in enumerate(events):
             nxt = events[i + 1][0] if i + 1 < len(events) else t + d + gap_of(diff)
+            if rules:
+                tail = rules_tail(mine.get(t, 0), nxt - t - gap_of(diff))
+                dur = tail if tail else 30
+                for lane in lanes:
+                    msgs.append((t, 1, mido.Message("note_on", note=base + lane, velocity=100)))
+                    msgs.append((t + dur, 0, mido.Message("note_off", note=base + lane, velocity=0)))
+                continue
             tail = min(mine.get(t, 0), nxt - t - gap_of(diff)) if rule else 0
             dur = tail if rule and tail >= rule["min"] else 30
             for lane in lanes:
@@ -300,7 +347,10 @@ def main():
             events, moved = spread_hands(events, timing)
             if moved:
                 print(f"{name}: {moved} gems moved to the other thumb (fast one-thumb alternations)")
-        return reduce_part(events, timing, name, prune_expert=True)
+        if ch[name].min_spacing:
+            events = sixteenth_spacing(events, timing, name)
+        # a builder may name gems the Expert pruning keeps (ctx["keep"][part]: the Rules guitar's 16th streams)
+        return reduce_part(events, timing, name, prune_expert=True, keep=ctx.get("keep", {}).get(name))
 
     drums = part("drums", tracks_of(a.drums), "drums.wav")
     bass = part("bass", tracks_of(a.bass), "bass_guitar.wav")
@@ -309,7 +359,10 @@ def main():
         # Vocals from the vocal stem (transcribe_vocals.py): the chart builder places the syllables
         with open(a.vocal_events) as f:
             vn = json.load(f)["notes"]
-        vocals = reduce_part(ch["vocals"].chart_sung(vn, audio_tick, timing, ctx), timing, "vocals", prune_expert=True)
+        sung = ch["vocals"].chart_sung(vn, audio_tick, timing, ctx)
+        if ch["vocals"].min_spacing:
+            sung = sixteenth_spacing(sung, timing, "vocals")
+        vocals = reduce_part(sung, timing, "vocals", prune_expert=True)
     else:
         vocals = part("vocals", tracks_of(a.vocals))
 

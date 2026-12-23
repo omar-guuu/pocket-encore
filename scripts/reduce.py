@@ -161,8 +161,9 @@ def _top(lanes):
     return max(lanes)
 
 
-def reduce_part(events, timing, part="guitar", prune_expert=False):
-    """events: Expert [(tick, dur, set(lanes))]; part: drums, bass, guitar or vocals. Returns {difficulty: events}."""
+def reduce_part(events, timing, part="guitar", prune_expert=False, keep=None):
+    """events: Expert [(tick, dur, set(lanes))]; part: drums, bass, guitar or vocals. Returns {difficulty: events}.
+    keep: ticks of Expert gems the pruning keeps however close they are (a 16th stream of the "Rules" guitar)."""
     kind = "vocals" if part == "vocals" else "instrument"
     sustains = part != "drums"
     events = sorted(events, key=lambda e: e[0])
@@ -181,9 +182,10 @@ def reduce_part(events, timing, part="guitar", prune_expert=False):
     pref = [POS_ORDER.get(timing.bar_pos(t), 20) for t, _, _ in events]
     if prune_expert:
         gap = EXPERT_GAP.get(part, EXPERT_GAP_DEFAULT)
+        start = [i for i, e in enumerate(events) if keep and e[0] in keep]
         span = max((ms[-1] - ms[0]) / 1000, 1)
         for _ in range(80):
-            idx = _select(ms, score, gap, pref=pref)
+            idx = _select(ms, score, gap, start=start, pref=pref)
             if part not in EXPERT_MAX_NPS or len(idx) / span <= EXPERT_MAX_NPS[part]:
                 break
             gap *= 1.04  # too dense for an official chart: thin Expert too (lowest-scoring gems go first)

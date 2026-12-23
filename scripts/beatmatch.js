@@ -2,6 +2,7 @@
 // Rock Band Unplugged BEATMATCH.STR.EDAT <-> .rbu (mid2rbu) converter.
 //
 //   node beatmatch.js build   <donor BEATMATCH.STR.EDAT> <song.rbu> <out BEATMATCH.STR.EDAT> [--audio-seconds 165.04] [--atm ZPUSHIT.ATM]
+//                             [--start-part auto|drums|bass|guitar|vocals] (default auto)
 //   node beatmatch.js extract <BEATMATCH.STR.EDAT> <out.rbu>        (official chart -> .rbu, for testing)
 //   node beatmatch.js verify  <BEATMATCH.STR.EDAT> <song.rbu>       (does the chart contain exactly this .rbu?)
 //   node beatmatch.js info    <BEATMATCH.STR.EDAT>
@@ -27,6 +28,22 @@ const SONG_END = 0x124;
 // root+0x324: CRC-32 (standard, table at 0x08b452c0) of the first 0x400 bytes of MUSIC/<name>/<name>.atm, checked
 // when the song starts (0x08ab2aa8, "Memory Stick removed" on mismatch). Equal in all 4 sections, all 57 official songs.
 const ATM_CRC = 0x324;
+// root+0x29c: the part the song starts on (0 drums, 1 bass, 2 guitar, 3 vocals; the gem lists' track order). The same on
+// all 4 sections of all 57 official charts (2 = guitar on 41, 0 = drums on 7, 3 = vocals on 5, 1 = bass on 4); customs
+// kept the donor's 2, so they all started on guitar. "auto": the part whose first Expert gem comes first, guitar on a
+// tie (20 of 22 official charts; FINDINGS §55).
+const START_PART = 0x29c, PART_CODES = { drums: 0, bass: 1, guitar: 2, vocals: 3 };
+function startPart(rbu, want) {
+  if (want && want !== "auto") {
+    if (!(want in PART_CODES)) throw new Error(`--start-part must be auto, drums, bass, guitar or vocals (not ${want})`);
+    return { code: PART_CODES[want], how: "set in song.json" };
+  }
+  const first = rbu.diffs[3].gems.map(g => (g.n ? g.b.readFloatLE(0) : Infinity));
+  const t0 = Math.min(...first);
+  if (t0 === Infinity) return { code: 2, how: "no gems" };
+  const tied = [0, 1, 2, 3].filter(t => first[t] - t0 <= 50);
+  return { code: tied.includes(2) ? 2 : tied[0], how: `automatic: first gems ${first.map((x, t) => `${Object.keys(PART_CODES)[t]} ${x === Infinity ? "-" : (x / 1000).toFixed(2) + " s"}`).join(", ")}` };
+}
 function atmCrc(atmPath) {
   const fd = fs.openSync(atmPath, "r"), h = Buffer.alloc(0x400);
   const n = fs.readSync(fd, h, 0, 0x400, 0); fs.closeSync(fd);
@@ -402,6 +419,8 @@ function cmdBuild(donorPath, rbuPath, outPath, opts = {}) {
   const secs = sections(bm), imgs = [];
   let songEnd = 0;
   const endTick = musicEndTick(rbu, opts.audioSeconds);
+  const sp = startPart(rbu, opts.startPart);
+  console.log(`starts on: ${Object.keys(PART_CODES)[sp.code]} (root+0x${START_PART.toString(16)}; ${sp.how})`);
   for (const D of rbu.diffs) for (const g of D.gems) for (let i = 0; i < g.n; i++)
     songEnd = Math.max(songEnd, g.b.readFloatLE(i * 0x14) + g.b.readUInt16LE(i * 0x14 + 8));
   secs.forEach((s, d) => {
@@ -486,6 +505,7 @@ function cmdBuild(donorPath, rbuPath, outPath, opts = {}) {
     console.log(`stars ${["easy", "medium", "hard", "expert"][d]}: max ${st.max}, 1-5 stars ${st.t.slice(0, 5).join(" / ")}, gold ${st.t[5]} (donor's gold was ${st.donorGold})`);
     if (d === 0) console.log(`song end (root+0x${SONG_END.toString(16)}): donor ${img.b.readFloatLE(SONG_END).toFixed(1)} ms -> ${songEnd.toFixed(1)} ms`);
     img.b.writeFloatLE(songEnd, SONG_END);
+    img.b.writeUInt32LE(sp.code, START_PART);
     if (opts.atm) {
       const crc = atmCrc(opts.atm);
       if (d === 0) console.log(`ATM hash (root+0x${ATM_CRC.toString(16)}): donor ${img.b.readUInt32LE(ATM_CRC).toString(16).padStart(8, "0")} -> ${crc.toString(16).padStart(8, "0")}`);
@@ -551,8 +571,9 @@ if (require.main === module) {
   else if (cmd === "build" && a[2]) {
     const i = a.indexOf("--audio-seconds");
     const j = a.indexOf("--atm");
-    process.exit(cmdBuild(a[0], a[1], a[2], { dropSolos: a.includes("--drop-solos"), audioSeconds: i >= 0 ? parseFloat(a[i + 1]) : 0, atm: j >= 0 ? a[j + 1] : null, starsScale: a.indexOf("--stars-scale") >= 0 ? parseFloat(a[a.indexOf("--stars-scale") + 1]) : 1 }) ? 0 : 1);
+    process.exit(cmdBuild(a[0], a[1], a[2], { dropSolos: a.includes("--drop-solos"), audioSeconds: i >= 0 ? parseFloat(a[i + 1]) : 0, atm: j >= 0 ? a[j + 1] : null, starsScale: a.indexOf("--stars-scale") >= 0 ? parseFloat(a[a.indexOf("--stars-scale") + 1]) : 1,
+      startPart: a.indexOf("--start-part") >= 0 ? a[a.indexOf("--start-part") + 1] : "auto" }) ? 0 : 1);
   }
   else if (cmd === "verify" && a[1]) process.exit(cmdVerify(a[0], a[1]) ? 0 : 1);
-  else { console.log("usage: beatmatch.js info <bm> | extract <bm> <out.rbu> | build <donor bm> <song.rbu> <out bm> [--drop-solos] [--audio-seconds s] [--atm <song.ATM>] | verify <bm> <song.rbu>"); process.exit(1); }
+  else { console.log("usage: beatmatch.js info <bm> | extract <bm> <out.rbu> | build <donor bm> <song.rbu> <out bm> [--drop-solos] [--audio-seconds s] [--atm <song.ATM>] [--start-part auto|drums|bass|guitar|vocals] | verify <bm> <song.rbu>"); process.exit(1); }
 }

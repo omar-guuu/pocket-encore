@@ -1159,8 +1159,11 @@ const HELP = [
     </ul>
     <h3>Chart builders</h3>
     <p>The chart is made part by part, each by its <b>chart builder</b>: it listens to the part's track and picks the gems. Pick the
-    builder of each part in <b>Settings</b> → <b>Chart builders</b>. <b>Standard</b> charts like the official charts of the song's genre;
-    for vocals, <b>Classic</b> gives the vocal charts of Pocket Encore 0.6 (fewer syllables, on 16th notes). A change applies to the songs
+    builder of each part in <b>Settings</b> → <b>Chart builders</b>. <b>Rules</b> (the default) follows the authoring rules of the
+    Rock Band Network guides: lanes follow the melody, a riff that comes back gets the same gems, notes that ring are held, and no
+    two gems are closer than a 16th. <b>Standard</b> charts like the official charts of the song's genre (the charts of 0.7);
+    <b>Repeats</b> is Standard with repeated sections charted the same; for vocals, <b>Classic</b> gives the vocal charts of
+    Pocket Encore 0.6 (fewer syllables, on 16th notes). A change applies to the songs
     made from their audio tracks or from a plain MIDI, which then need <b>Rebuild song</b>; charts you edited stay as they are.</p>
     <h3>Getting it in the game</h3>
     <p><b>Make the song</b> makes the audio, the chart and the song database. After you change something, the song page says

@@ -34,7 +34,7 @@ const HW_W = 230, HW_AHEAD = 2.5;  // highway: width, seconds shown above the st
 
 let E = null;  // editor state
 
-window.editorDirty = () => !!(E && (E.dirty || E.secDirty));
+window.editorDirty = () => !!(E && (E.dirty || E.secDirty || E.spDirty));
 window.editorState = () => E;  // for tests and the console
 window.editorFns = () => ({ partGeo, xOf, t2s, s2t, draw, undo });  // the same, for layout and timing
 window.editorClose = () => { if (!E) return; stop(); clearInterval(E.timer); clearInterval(E.padTimer); window.removeEventListener("keyup", E.onKeyUp); cancelAnimationFrame(E.raf); window.removeEventListener("keydown", E.onKey); window.removeEventListener("resize", E.onResize); window.removeEventListener("mousemove", onMove); window.removeEventListener("mouseup", onUp); window.removeEventListener("mousedown", rulesOutside, true); if (E.ctx && E.ctx.state !== "closed") E.ctx.close().catch(() => { }); E = null; };
@@ -54,6 +54,7 @@ window.openEditor = async (root, folder, details) => {
     folder, S, midi: chart.midi, source: chart.source, hasAuto: chart.hasAuto, tpb: chart.midi.tpb, lead: (chart.audio && chart.audio.lead) || 0,
     diff: 3, snap: 4, snapAtt: false, attacks: null, sections: [], secSuggested: false, secDirty: false, secSelT: null, secState: "loading", pps: 120, x0: 0, sel: new Set(), undo: [], redo: [], dirty: false, saved: false,
     reduce: S.chart ? !!S.reduce : true,
+    startPart: S.startPart || "auto", spDirty: false,  // the part the song starts on in game (song.json "startPart")
     ctx: null, bufs: {}, peaks: {}, gains: {}, vol: {}, mute: {}, solo: {}, srcs: [], playing: false, t0: 0, off: 0, rate: 1,
     focus: "guitar", ticks: false, held: [null, null, null, null], lastPress: null, odStart: null, view: "all", padState: "", clickNext: 0, length: (chart.audio && chart.audio.audioSeconds) || 0, drag: null, ghost: null, showGhost: false,  // view: always opens with every part shown (Focus / Only last until the editor closes)
   };
@@ -995,6 +996,7 @@ function renderShell(root, details) {
   <div class="edfoot">
     <div class="panel" style="flex:1"><div id="status"></div><div id="reduceLine" class="warnline"></div>
       <label class="small"><input type="checkbox" id="reduce" ${E.reduce ? "checked" : ""}> Easy, Medium and Hard are made from Expert at build time (only Expert edits count)<span id="reduceLock" class="dim"></span></label>
+      <label class="small startpart" title="The part the song starts on in the game. Automatic: the part that plays first (guitar when it comes in together with another part), as the official charts do. Used from the next build.">Starts on <select id="startPart">${startPartOptions()}</select></label>
       <span id="edMode" style="margin-left:8px"></span>
       <div id="diffBox" class="diffbox" style="margin-top:6px"></div></div>
     <div class="panel keys" style="width:390px">
@@ -1049,6 +1051,7 @@ function renderShell(root, details) {
   $("#undo").onclick = undo; $("#redo").onclick = redo;
   $("#tempoBtn").onclick = () => advanced() ? tempoDialog() : toast("Tempo & time signature… moves the grid or every gem, so it is locked in Easy Edit Mode. Turn on Advanced Edit Mode to use it.", true);
   $("#reduce").onchange = e => { E.reduce = e.target.checked; E.dirty = true; updateButtons(); draw(); scheduleChecks(); };
+  $("#startPart").onchange = e => { E.startPart = e.target.value; E.spDirty = true; updateButtons(); };
   $("#saveEd").onclick = () => save(false);
   renderEditMode(true);
   $("#saveBuildEd").onclick = () => save(true);
@@ -1091,7 +1094,9 @@ function updateButtons() {
   if (!E) return;
   $("#undo").disabled = !E.undo.length; $("#redo").disabled = !E.redo.length;
   const dirty = E.dirty;
-  $("#saveEd").disabled = !dirty && !E.secDirty;
+  $("#saveEd").disabled = !dirty && !E.secDirty && !E.spDirty;
+  const sp = $("#startPart");
+  if (sp) { const o = sp.querySelector('option[value="auto"]'), t = `Automatic (${PART_LABEL[autoStartPart()]})`; if (o && o.textContent !== t) o.textContent = t; }
   // one badge, so the toolbar stays on one line: "rebuild needed" stands for a saved edited chart not built yet
   $("#srcBadge").innerHTML = E.saved && !dirty ? `<span class="badge warn" title="Edited chart saved (songs/${E.folder}/${esc(E.S.chart || "chart.mid")}), but the game files are from the last build">rebuild needed</span>`
     : E.source === "edited" ? `<span class="badge ok" title="songs/${E.folder}/${esc(E.S.chart || "chart.mid")}">edited chart</span>` : `<span class="badge" title="the chart of the last build; saving makes it songs/${E.folder}/chart.mid">automatic chart</span>`;
@@ -1620,6 +1625,24 @@ function paste() {
   E.parts.forEach(fixOverlaps); markDirty();
 }
 
+// ---------- the part the song starts on (chart root +0x29c, written by beatmatch.js; FINDINGS §55) ----------
+const PART_LABEL = { drums: "Drums", bass: "Bass", guitar: "Guitar", vocals: "Vocals" };
+// as beatmatch.js does: the part whose first Expert gem comes first, guitar when it is within 50 ms of the first
+function autoStartPart() {
+  const first = {};
+  for (const p of E.parts) {
+    const ex = p.tr.notes.filter(n => n.n >= BASE[3] && n.n <= BASE[3] + 4);
+    if (ex.length) first[p.key] = Math.min(...ex.map(n => t2s(n.t)));
+  }
+  const keys = Object.keys(first);
+  if (!keys.length) return "guitar";
+  const t0 = Math.min(...keys.map(k => first[k]));
+  const tied = ["drums", "bass", "guitar", "vocals"].filter(k => k in first && first[k] - t0 <= 0.05);
+  return tied.includes("guitar") ? "guitar" : tied[0];
+}
+const startPartOptions = () => [["auto", `Automatic (${PART_LABEL[autoStartPart()]})`], ...Object.entries(PART_LABEL)]
+  .map(([v, t]) => `<option value="${v}" ${E.startPart === v ? "selected" : ""}>${esc(t)}</option>`).join("");
+
 // ---------- save ----------
 async function save(rebuild) {
   if (!E) return;
@@ -1629,6 +1652,11 @@ async function save(rebuild) {
       const r = await api("PUT", `/api/chart/${E.folder}`, { midi: E.midi, reduce: E.reduce });
       E.dirty = false; E.source = "edited"; E.S.chart = "chart.mid"; E.saved = true;
       if (!E.ghost && E.hasAuto) loadGhost(); else renderDiff();
+    }
+    if (E.spDirty) {  // song.json "startPart" (not the chart: an automatic chart stays automatic)
+      await api("PUT", `/api/startpart/${E.folder}`, { startPart: E.startPart });
+      if (E.startPart === "auto") delete E.S.startPart; else E.S.startPart = E.startPart;
+      E.spDirty = false;
     }
     if (E.secDirty) {  // sections: songs/<F>/sections.json (not the chart: saving only them keeps an automatic chart automatic)
       await api("PUT", `/api/sections/${E.folder}`, { sections: E.sections.map(s => ({ at: +t2s(s.t).toFixed(4), name: s.name, ...(s.guess ? { guess: true } : {}) })) });

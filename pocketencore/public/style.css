@@ -497,3 +497,4 @@ label.srow.pick input { width: 18px; height: 18px; margin: 0; }
 .seclist { display: flex; flex-direction: column; gap: 4px; margin: 10px 0; max-height: 50vh; overflow: auto; }
 .seclist label { display: flex; gap: 6px; align-items: baseline; }
 .secform { height: 20px; margin-top: -6px; }
+.startpart { margin-left: 12px; }

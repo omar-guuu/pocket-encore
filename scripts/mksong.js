@@ -30,6 +30,8 @@
 //   "gain": null,                  manual dB for every stem instead (turns the loudness stage off)
 //   "tail": 6,                     seconds of silence after the longest stem (default 6)
 //   "starsScale": 1,               star thresholds x this (> 1 harder, < 1 easier); default from the chart (beatmatch.js)
+//   "startPart": "auto",           the part the song starts on in game: drums, bass, guitar, vocals; auto = the part that
+//                                  plays first (guitar on a tie), as the official charts do (FINDINGS §55)
 //   "countIn": false,              true = 4 drumstick clicks on the beats before the music starts (lead-in >= 4.5 s)
 //   "leadIn": null,                seconds of silence before the stems; default: enough that nothing sounds before 3 s
 //                                  (official songs' first notes come after ~3 s); 0 = none. song.json times stay in
@@ -570,6 +572,10 @@ function stageChart(S, B, music, part) {
     "--atm", path.join(B, `${S.folder}.ATM`)];
   if (S.dropSolos === true) args.push("--drop-solos");
   if (S.starsScale != null) args.push("--stars-scale", String(S.starsScale));
+  // "startPart": the part the song starts on in game (drums, bass, guitar, vocals); default auto = the part that plays first
+  if (S.startPart != null && !["auto", "drums", "bass", "guitar", "vocals"].includes(S.startPart))
+    throw new Error('"startPart" must be auto, drums, bass, guitar or vocals');
+  args.push("--start-part", S.startPart || "auto");
   const out = node("beatmatch.js", args, { tail: 12 });
   if (!/matches the .rbu exactly/.test(out)) throw new Error("beatmatch verify did not pass");
 

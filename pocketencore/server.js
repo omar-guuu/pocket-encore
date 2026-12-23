@@ -1017,6 +1017,14 @@ async function route(req, res) {
   if (what === "attacks" && M === "GET") return json(res, await songAttacks(folder));
   if (what === "sections" && M === "GET") return json(res, { saved: savedSections(folder) });
   if (what === "sections" && M === "PUT") return json(res, { ok: true, sections: saveSections(folder, (await body(req)).sections) });
+  if (what === "startpart" && M === "PUT") {  // the part the song starts on in game (song.json "startPart"; auto = left out)
+    const { startPart } = await body(req);
+    if (!["auto", "drums", "bass", "guitar", "vocals"].includes(startPart)) throw httpError(400, "startPart must be auto, drums, bass, guitar or vocals");
+    const S = readSong(folder);
+    if (startPart === "auto") delete S.startPart; else S.startPart = startPart;
+    writeSong(folder, S);
+    return json(res, { ok: true });
+  }
   if (what === "sections" && M === "POST") return json(res, await suggestSections(folder, (await body(req)).downs));
   if (what === "audio" && M === "GET") {
     const f = audioFile(folder, extra);

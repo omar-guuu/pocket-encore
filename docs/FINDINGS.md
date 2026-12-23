@@ -1332,3 +1332,84 @@ Step 1 of the chart builders plan (RBU_CUSTOM_SONGS §9). Measured with chartben
   Bass: moves .487 -> .524 (20 songs up; Still Alive .73 -> .71 and Toxicity .35 -> .33 down), same lane
   .236 -> .265, style distance the same (repeats .157 -> .153, jumps .130 -> .133), timing unchanged. Guitar: .405 ->
   .406, The Kill .47 -> .42 and Monkey Wrench .46 -> .40 - not kept. Builder: charters/bass_planned.py ("Planned").
+
+## 53. Repeated sections charted the same (2026-12-23)
+
+Official charts give a part that comes back the same gems every time. Measured on the 22 official songs, cutting both
+charts into the official bars (by time) and calling a bar's pattern its gems' places (1/48 of the bar) and lanes
+(`work/step2/repeat.py`, not in the repo): bars with >= 3 gems that have a twin elsewhere in the song are drums .66,
+guitar .66, bass .76, vocals .10 of the official bars; ours (0.7.2, Planned bass) .23, .01, .06, .01. Where the
+official chart repeats a bar, ours repeated it .08 (drums), .00 (guitar), .02 (bass) of the time. On our own bars the
+rhythm alone repeats often (drums .71, guitar .57, bass .57): the lanes are what differ, since each pass is charted on
+its own (the melody-following lanes depend on what came before).
+
+`charters/repeats.py` groups bars of the same length whose heard notes nearly match, and gives each bar of a group the
+gems of the pass closest to the others. What counts as the same, tried on the bench (repeats, then score):
+- Notes as (16th, pitch class) sets, shared/all >= .75: drums .48, guitar .04, bass .19 twins - guitar and bass
+  transcription is too noisy for exact sets. At .6 drums reach .65 (official .66) with .081 of the official
+  *different* pairs made the same; at .45, .74 but .187 made the same. Drums: .6 kept.
+- Rhythm (>= .6) + pitch-class mix (cosine >= .9): guitar .36, bass .50 twins, but bass moves .524 -> .513 (8 songs
+  clearly worse; looser .5/.85: 14). The mix ignores order: a line going up and the same notes going down matched.
+- Rhythm (>= .6) + the lowest note's pitch class matching in >= .8 of the shared 16ths: guitar .13, bass .35 twins,
+  official-different pairs made the same .001/.009. Kept. Bench vs 0.7.2: drums timing .903 -> .897, layout .489 ->
+  .487 (Under the Bridge .46 -> .41); guitar unchanged (.405 moves); bass moves .524 -> .530, timing .800 -> .799
+  (Crush Crush Crush .44 -> .39). Looser .5/.7 gave more twins but 6 bass songs clearly worse.
+Builders: drums_repeats.py, guitar_repeats.py, bass_repeats.py ("Repeats"; the bass one on Planned).
+
+## 54. The authoring rules: motion, sustains, noisy guitars (2026-12-23)
+
+The user's rules (`work/Rules/General Rules.md`, from the RBN authoring guides of rockbandcustomsblog.wordpress.com,
+adapted from Rock Band 3's 5 lanes to Unplugged's 4) as the "Rules" builders (guitar, bass, vocals; drums stays on
+Repeats). Bench on the 22 official songs (Rules vs Repeats, transcription reused; `work/step2/motion.py`,
+`streamcheck.py`, not in the repo):
+- Sustains (autochart.py, held(ctx) = "rules"): a gem is held when its tail, ending the standard 16th before the next
+  gem, is longer than a 16th; no share cap; no overlaps; unheld gems a 64th. A plain 8th stays a tap, a dotted 8th or
+  longer is held. Held Expert gems: guitar .029 -> .058, bass .023 -> .051 (official Unplugged .052, .057), vocals
+  .217 -> .351 (official .211; vocals keep 300 ms before the next gem, as every official vocal chart does). First
+  tried with the rules' smallest gap (a 32nd) wherever a 16th left no tail: guitar .247, bass .364, and on parts from
+  a MIDI nearly every note held (Push It guitar 530/530, bass 566/568; Handlebars 294/326, 200/220), because a MIDI
+  writes an 8th a full 8th long. With the 16th gap: Push It 140/530, 181/568; Handlebars 45/326, 71/220 (the user's
+  November chart 29, 33; Repeats 21, 7).
+- Motion: where the heard pitch (octave jumps folded) moves, our guitar went the other way .363 of the time, bass
+  .223 (about a sixth of these at a bar start, where Repeats copies). Guitar lanes now planned as the Planned bass's
+  (charters/moves.py) and each bar may move -2..+2 lanes where that makes the moves into and out of it follow the
+  pitch: guitar .334, bass .220. Moves vs the official guitar .405 -> .402; clearly worse: Monkey Wrench .49 -> .42,
+  Still Alive .50 -> .42, The Kill .47 -> .42, Wake Up Dead .41 -> .38 (the planner's own cost, §52).
+- Noisy guitars: a bar where >= 3/4 of the 16ths have a heard note and the pitch zigzags (>= 5 pitch classes, the
+  direction turns on >= 60 % of the steps, median step >= 3 semitones) becomes a steady 16th stream. 0-108 bars per
+  song (Roman Holiday's intro: 7-12 pitches a bar, nearly every 16th). Where we made streams the official guitar has
+  a median .75 gems per 16th (9 % of the bars under half), so the official charts are dense there too. Streams on two
+  fixed lanes (one per thumb) cost moves .405 -> .376 (strummed songs such as Wonderwall were caught too); streams that
+  keep the planned lanes (each 16th takes the lanes of the gem at or before it) cost nothing.
+  But the Expert pruning (gems >= 125 ms apart; a 16th is 125 ms at 120 BPM) thins a stream back to 8ths at 120+ BPM,
+  so Roman Holiday's intro (119-121 BPM) kept its 8ths. The official guitar and bass do go closer (15 % / 8 % of gaps
+  under 125 ms, the closest 1 % 83 ms). A 90 ms limit for the whole part put far too many gems in (guitar gems/s
+  distance .873 -> 1.397, timing worse on 6 songs). Keeping only the stream gems (reduce_part keep=, ctx["keep"]):
+  611 stream bars on the 22 songs, guitar timing .768 -> .756 (Constant Motion .85 -> .74, Flathead, Heartbreaker,
+  Just a Girl, Still Alive, You're No Rock 'n' Roll Fun); where we streamed the official guitar has a median .56 gems
+  per 16th, under half of the 16ths in 24 % of those bars (Heartbreaker .25, Just a Girl .31, Flathead .38): the test
+  also catches real riffs. Not kept: the Rules guitar evens out the rhythm, and full streams wait for a better test
+  of what is noise (The Kill, Toxicity, Love Spreads, Wonderwall are dense in the official charts there).
+- Spacing (2026-12-23, the user's choice after playing them): no two Expert gems closer than a 16th, on every part
+  ("Rules" builders, MIN_SPACING; autochart.sixteenth_spacing: of two gems too close, the one on the stronger beat
+  stays, then a chord, then the earlier one), and the tail of a held note always ends a 16th before the next gem (it
+  already did, except in charts spliced into an edited chart with another tempo map: Beautifully's edited chart kept
+  its old 2-change map while the automatic chart has 9, so its spliced parts landed off the 16ths, 9-10 gems per part
+  closer than a 16th and 8 short gaps; it went back to its automatic chart). Left out on the user's songs: vocals
+  2-190 gems (Push It 126, Handlebars 190), Handlebars drums' 32nd fills (698 -> 645 Expert gems). Official Expert
+  drums do have faster fills (15 % of gaps under 120 ms, §41): this follows the user's rule.
+
+## 55. The part a song starts on: chart root +0x29c (2026-12-23)
+
+The user noticed every custom started on guitar, while official songs start on the part that leads (Livin' on a Prayer
+bass, Painkiller drums, Bring Me to Life vocals). Nothing in the JB record matches (+0xCC is 0 on both Painkiller and
+Bring Me to Life). In the charts, root +0x29c is the same on all 4 sections of all 57 official charts and holds 0-3 in
+the gem lists' track order: 0 drums (7 songs), 1 bass (4), 2 guitar (41), 3 vocals (5). Every custom chart had the
+donor's 2. Against the 22 official MIDIs: 13 start on the part whose first Expert gem comes first (Bring Me to Life 3,
+vocals at 15.8 s, the rest at 36.0; Hysteria 1, bass at 5.2 s; Afterlife 0, drums at 12.9 s; Still Alive 3), 7 on
+guitar where guitar comes in together with another part (The Kill, Monkey Wrench, Losing My Religion, Feed the Tree,
+Flathead, Sin Wagon, You're No Rock 'n' Roll Fun), and 2 are the charter's choice (Casey Jones guitar, vocals 0.7 s
+earlier; Love Spreads guitar, drums 0.4 s earlier). beatmatch.js build writes it (--start-part, default auto = the
+earliest first Expert gem, guitar when within 50 ms of it: 20 of 22); mksong passes song.json "startPart"; the chart
+editor's **Starts on** sets it (saved in song.json only, so an automatic chart stays automatic). Not yet confirmed in
+game: Roman Holiday (drums), Push It (drums) and Miracle Man (vocals) are the first customs built with it.

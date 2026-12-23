@@ -17,7 +17,10 @@ the transcription or only the charting):
     chart(notes, timing, ctx) -> [(tick, length ticks, {lanes 0-3})]
         the Expert gems from the part's notes (a song's MIDI, or the transcription above): notes are
         [(tick, length, note, velocity)] at 480 ticks per beat; timing: reduce.Timing (beats, bars, strength).
-    held(ctx) -> share of the Expert gems to hold (0-1), or None for the usual rule (autochart.SUS)
+    held(ctx) -> share of the Expert gems to hold (0-1), None for the usual rule (autochart.SUS), or "rules" for the
+        authoring rules (autochart.rules_tail)
+    MIN_SPACING = True (optional): no two Expert gems closer than a 16th (autochart.sixteenth_spacing)
+    chart may set ctx["keep"][part] = {ticks}: Expert gems reduce.py's pruning keeps however close they are
   vocals
     transcribe(wav_path, out_json, ctx)   writes {"notes": [{"t": s, "d": s, "lane": 0-3}]} from the vocal stem
     chart(notes, timing, ctx)             gems from a MIDI vocal track, as above
@@ -53,6 +56,7 @@ class Charter:
         mod = importlib.import_module(f"charters.{part}_{name}")
         base = mod if name == DEFAULT else importlib.import_module(f"charters.{part}_{DEFAULT}")
         self.label = getattr(mod, "LABEL", name)
+        self.min_spacing = getattr(mod, "MIN_SPACING", None)  # True: no two Expert gems closer than a 16th
         for f in FUNCS[part]:
             setattr(self, f, getattr(mod, f, None) or getattr(base, f))
 
