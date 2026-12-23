@@ -10,6 +10,10 @@ What changed in each version of Pocket Encore. The newest version is first.
 - Chart editor: **←** / **→** with no gems selected move the playhead one beat back or forward; the view follows it.
 - The mixer's **M** and **S** buttons say what they mute or solo ("Mute Drums", "Solo Guitar") and whether they are on,
   for screen readers.
+- Messages (the notes at the top right) are read by screen readers too: confirmations politely, errors right away.
+- The file picker works with the keyboard: every folder and file is a button (Tab, Enter), and it starts on the
+  folder's first entry.
+- The top bar wraps onto a second line in narrow windows or at 200% zoom, instead of running off the right edge.
 
 ## 0.8.1 Beta (2026-12-23)
 

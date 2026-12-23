@@ -19,8 +19,17 @@ function toast(msg, bad) {
   d.className = "toast";
   const top = [...document.querySelectorAll(".toast")].reduce((y, t) => Math.max(y, t.offsetTop + t.offsetHeight + 6), 56);
   Object.assign(d.style, { position: "fixed", right: "16px", top: top + "px", background: bad ? "var(--toast-bad)" : "var(--toast-ok)", color: "var(--text)", border: "1px solid " + (bad ? "var(--bad-line)" : "var(--ok-line)"), padding: "8px 14px", borderRadius: "6px", zIndex: 30, maxWidth: "50vw" });
+  d.setAttribute("aria-hidden", "true");  // read through the live regions below, not twice
   document.body.appendChild(d);
   setTimeout(() => d.remove(), bad ? 6000 : 2500);
+  announce(msg, bad);
+}
+// Screen readers read a live region when its text changes: empty it, then set the message a moment later, so the same
+// message twice in a row is read twice.
+function announce(msg, bad) {
+  const r = $(bad ? "#srAlert" : "#srStatus"); if (!r) return;
+  r.textContent = "";
+  setTimeout(() => { r.textContent = msg; }, 50);
 }
 // error toast with context: "Couldn't save the pack: <server message>". Errors thrown with .user = true are already
 // written for the user and are shown as they are.
@@ -1997,10 +2006,10 @@ async function pickInto(selector, folder, dirs, accept) {
     try { r = await api("GET", "/api/ls?dir=" + encodeURIComponent(dir || "")); } catch (e) { fail("Couldn't open that folder")(e); return; }
     localStorage.pickDir = r.dir;
     $("#modalBox").innerHTML = `<b>${dirs ? (accept ? "Pick a folder or a .zip file" : "Pick a folder") : "Pick a file"}</b><div class="mono small dim" style="margin-top:6px">${esc(r.dir)}</div>
-      <div class="filelist">${r.parent ? `<div class="d" data-p="${esc(r.parent)}">..</div>` : ""}
-      ${r.entries.map(e => `<div class="${e.dir ? "d" : ""}" data-p="${esc(r.dir + "\\" + e.name)}" data-file="${e.dir ? "" : 1}">${e.dir ? "📁 " : ""}${esc(e.name)}</div>`).join("")}</div>
+      <div class="filelist">${r.parent ? `<button type="button" class="d" data-p="${esc(r.parent)}" aria-label="Up one folder">..</button>` : ""}
+      ${r.entries.map(e => `<button type="button" class="${e.dir ? "d" : ""}" data-p="${esc(r.dir + "\\" + e.name)}" data-file="${e.dir ? "" : 1}">${e.dir ? `<span aria-hidden="true">📁 </span><span class="sr-only">Folder: </span>` : ""}${esc(e.name)}</button>`).join("")}</div>
       <div class="actions"><input type="text" id="pickPath" style="flex:1" placeholder="or type a folder path"><button id="pickGo">Go</button>${dirs ? '<button id="pickThis" class="primary">Use this folder</button>' : ""}<button id="pickCancel">Cancel</button></div>`;
-    document.querySelectorAll(".filelist div").forEach(d => d.onclick = async () => {
+    document.querySelectorAll(".filelist button").forEach(d => d.onclick = async () => {
       if (!d.dataset.file) return open(d.dataset.p);
       if (dirs && !(accept && accept.test(d.dataset.p))) return;
       let p = d.dataset.p;
@@ -2010,6 +2019,9 @@ async function pickInto(selector, folder, dirs, accept) {
     $("#pickGo").onclick = () => open($("#pickPath").value.trim());
     if (dirs) $("#pickThis").onclick = () => { target.value = r.dir; $("#modal").classList.add("hidden"); target.dispatchEvent(new Event("change", { bubbles: true })); };
     $("#pickCancel").onclick = () => $("#modal").classList.add("hidden");
+    // keyboard: start on the folder's first entry (after opening a folder, focus would otherwise fall out of the list)
+    const first = $(".filelist button:not([aria-label])") || $(".filelist button");
+    if (first) first.focus();
   };
   $("#modal").classList.remove("hidden");
   await open(cur);

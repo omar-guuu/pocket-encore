@@ -60,7 +60,7 @@ textarea { width: 100%; padding: 6px; font-family: Consolas, monospace; font-siz
 .small { font-size: 12px; }
 .mono { font-family: Consolas, monospace; }
 
-header#top { display: flex; align-items: center; gap: 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
+header#top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 .brand { font-weight: 700; color: var(--text); font-size: 16px; display: inline-flex; align-items: center; gap: 8px; }
 .brand img { display: block; border-radius: 5px; }
 .oblogo { display: flex; align-items: center; gap: 14px; }
@@ -135,9 +135,9 @@ table.t th { color: var(--dim); font-weight: 600; }
 #modal { position: fixed; inset: 0; background: var(--overlay); z-index: 20; display: flex; align-items: center; justify-content: center; }
 #modal .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; width: min(760px, 94vw); max-height: 88vh; overflow: auto; }
 .filelist { height: 340px; overflow: auto; border: 1px solid var(--line); border-radius: 4px; margin: 8px 0; }
-.filelist div { padding: 3px 8px; cursor: pointer; }
-.filelist div:hover { background: var(--panel2); }
-.filelist div.d { color: var(--accent); }
+.filelist button { display: block; width: 100%; text-align: left; padding: 3px 8px; background: none; border: 0; border-radius: 0; }
+.filelist button:hover, .filelist button:focus-visible { background: var(--panel2); }
+.filelist button.d { color: var(--accent); }
 
 /* editor */
 .edbar { display: flex; gap: 6px 8px; align-items: center; flex-wrap: wrap; margin-bottom: 6px; font-size: 13px; }
@@ -531,3 +531,6 @@ button.primary, a.btn.primary, .seg button.on, .mixer button.on, .fchip.on, .fch
 .palettes .chips i + i { margin-left: -1px; }
 .palettes .chips i:first-child { border-radius: 3px 0 0 3px; } .palettes .chips i:last-child { border-radius: 0 3px 3px 0; }
 .builders label { margin-right: 10px; }
+
+/* visually hidden, still read by screen readers (the toasts' live regions, the file picker's "Folder:") */
+.sr-only { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
