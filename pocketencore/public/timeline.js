@@ -164,11 +164,11 @@ function overviewFrame(E, c, K, h, gut) {
 
 // ---------- mixer ----------
 function mixerHtml(extra = "") {
-  return `<div class="mixer">${TRACKS.map(t => `<span class="ch"><b>${TRACK_NAME[t]}</b><button data-m="${t}" title="mute">M</button><button data-s="${t}" title="solo">S</button><input type="range" min="0" max="1.5" step="0.05" value="1" data-v="${t}" aria-label="${TRACK_NAME[t]} volume"></span>`).join("")}${extra}<span id="audioState" class="dim"></span></div>`;
+  return `<div class="mixer">${TRACKS.map(t => `<span class="ch"><b>${TRACK_NAME[t]}</b><button data-m="${t}" title="Mute ${TRACK_NAME[t]}" aria-label="Mute ${TRACK_NAME[t]}" aria-pressed="false">M</button><button data-s="${t}" title="Solo ${TRACK_NAME[t]}" aria-label="Solo ${TRACK_NAME[t]}" aria-pressed="false">S</button><input type="range" min="0" max="1.5" step="0.05" value="1" data-v="${t}" aria-label="${TRACK_NAME[t]} volume"></span>`).join("")}${extra}<span id="audioState" class="dim"></span></div>`;
 }
 function bindMixer(E) {
-  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { const t = b.dataset.m; E.mute[t] = !E.mute[t]; b.classList.toggle("on", E.mute[t]); applyGains(E); });
-  document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const t = b.dataset.s; E.solo[t] = !E.solo[t]; b.classList.toggle("on", E.solo[t]); applyGains(E); });
+  document.querySelectorAll("[data-m]").forEach(b => b.onclick = () => { const t = b.dataset.m; E.mute[t] = !E.mute[t]; b.classList.toggle("on", E.mute[t]); b.setAttribute("aria-pressed", E.mute[t]); applyGains(E); });
+  document.querySelectorAll("[data-s]").forEach(b => b.onclick = () => { const t = b.dataset.s; E.solo[t] = !E.solo[t]; b.classList.toggle("on", E.solo[t]); b.setAttribute("aria-pressed", E.solo[t]); applyGains(E); });
   document.querySelectorAll("[data-v]").forEach(r => r.oninput = () => { E.vol[r.dataset.v] = Number(r.value); applyGains(E); });
 }
 

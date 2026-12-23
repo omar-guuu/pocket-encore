@@ -2,6 +2,15 @@
 
 What changed in each version of Pocket Encore. The newest version is first.
 
+## Unreleased
+
+### Accessibility
+- Chart editor: **Space** presses a button you reached with Tab (for example **Save**) instead of playing. After a
+  click, Space still plays and pauses.
+- Chart editor: **←** / **→** with no gems selected move the playhead one beat back or forward; the view follows it.
+- The mixer's **M** and **S** buttons say what they mute or solo ("Mute Drums", "Solo Guitar") and whether they are on,
+  for screen readers.
+
 ## 0.8.1 Beta (2026-12-23)
 
 Color themes with a new look, the Pocket Encore icon, a simpler guitar for busy songs, and chart builders per song.

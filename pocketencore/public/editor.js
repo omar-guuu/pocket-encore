@@ -1000,7 +1000,7 @@ function renderShell(root, details) {
       <span id="edMode" style="margin-left:8px"></span>
       <div id="diffBox" class="diffbox" style="margin-top:6px"></div></div>
     <div class="panel keys" style="width:390px">
-      <kbd>Space</kbd> play/pause · click ruler = seek, drag it = loop a section · <kbd>K</kbd> loop on/off (at the playhead's bar) · <kbd>N</kbd> metronome · <kbd>Home</kbd> start · <kbd>R</kbd> record mode<br>
+      <kbd>Space</kbd> play/pause · click ruler = seek, drag it = loop a section · <kbd>K</kbd> loop on/off (at the playhead's bar) · <kbd>N</kbd> metronome · <kbd>Home</kbd> start · <kbd>←</kbd><kbd>→</kbd> (nothing selected) playhead one beat · <kbd>R</kbd> record mode<br>
       <kbd>1</kbd>–<kbd>4</kbd> add a gem in that lane at the playhead (hold while playing = held note; together = chord) · <kbd>Shift</kbd>+<kbd>1</kbd>–<kbd>7</kbd> add that shape<br>
       shapes: drag one onto its part, or click it then click the part; <kbd>Esc</kbd> stops placing<br>
       click a lane = add gem (with several gems selected, it unselects them first) · drag = move · drag the right end = hold length<br>
@@ -1526,6 +1526,12 @@ function calibPress(ms) {
 }
 
 // ---------- keys ----------
+// Was focus last moved with the keyboard (Tab) rather than with a click? Then Space presses the focused button, as it
+// does everywhere else. After a click, focus stays on the clicked button and Space keeps playing and pausing.
+let keyFocus = false;
+window.addEventListener("keydown", e => { if (e.key === "Tab") keyFocus = true; }, true);
+window.addEventListener("pointerdown", () => { keyFocus = false; }, true);
+const keyFocusedButton = () => { const a = document.activeElement; return keyFocus && !!a && a.matches("button, summary"); };
 function onKeyUp(e) {
   if (!E) return;
   if (e.key >= "1" && e.key <= "4") laneUp(Number(e.key) - 1, e.timeStamp);
@@ -1544,7 +1550,7 @@ function onKey(e) {
   if (k >= "1" && k <= "4" && !ctrl) { e.preventDefault(); if (!e.repeat) laneDown(Number(k) - 1, e.timeStamp); return; }
   if ((k === "k" || k === "K") && !ctrl) { toggleLoop(); return; }
   if ((k === "n" || k === "N") && !ctrl) { const m = $("#metro"); m.checked = !m.checked; m.dispatchEvent(new Event("change")); return; }
-  if (k === " ") { e.preventDefault(); E.playing ? stop() : play(); return; }
+  if (k === " ") { if (keyFocusedButton()) return; e.preventDefault(); E.playing ? stop() : play(); return; }
   if (k === "Home") { seek(0); E.x0 = 0; draw(); return; }
   if (ctrl && k.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); return; }
   if (ctrl && k.toLowerCase() === "y") { e.preventDefault(); redo(); return; }
@@ -1564,6 +1570,9 @@ function onKey(e) {
   if ((k === "f" || k === "F") && !ctrl) { if (!e.repeat) cycleView(); return; }
   if ((k === "o" || k === "O") && !ctrl) { if (!e.repeat) overdrivePress(e.timeStamp); return; }
   if ((k === "l" || k === "L") && !ctrl) { if (!e.repeat) soloPress(); return; }
+  if ((k === "ArrowLeft" || k === "ArrowRight") && !E.sel.size && !ctrl && !e.altKey && !e.defaultPrevented) {
+    e.preventDefault(); movePlayhead(k === "ArrowLeft" ? -1 : 1); return;
+  }
   if (!E.sel.size) return;
   if (/^Arrow(Left|Right|Up|Down)$/.test(k) || k === "t" || k === "T") { if (lockedDiff()) { e.preventDefault(); return; } }
   if (k === "ArrowLeft" || k === "ArrowRight") {
@@ -1586,6 +1595,14 @@ function onKey(e) {
     }
     E.parts.forEach(fixOverlaps); markDirty(); return;
   }
+}
+// ←/→ with nothing selected: the playhead to the previous or next beat, and the view follows it
+function movePlayhead(dir) {
+  const b = E.tpb, tk = s2t(pos());
+  const nt = dir > 0 ? (Math.floor(tk / b + 1e-6) + 1) * b : (Math.ceil(tk / b - 1e-6) - 1) * b;
+  seek(t2s(Math.max(0, nt)));
+  const p = pos(), W = E.W - GUT, ps = (p - E.x0) * E.pps;
+  if (ps > W * 0.85 || ps < 0) { E.x0 = Math.max(0, p - (W * 0.15) / E.pps); draw(); }
 }
 // overdrive phrase (116) or solo (103) over the selected gems of each part: remove the ones they touch, else add one.
 // Only one part can have a solo at a time: a solo that would overlap another part's solo is not added.
