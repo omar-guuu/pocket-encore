@@ -1309,3 +1309,26 @@ chart with another layout scores near zero on those gems (§43 already found the
   guitar's lanes are the first thing to work on (plan in RBU_CUSTOM_SONGS §9).
 - chartbench build reproduces the earlier charts byte for byte (The Kill, Just a Girl); Classic vocals on those two:
   timing .538 -> .519, moves .424 -> .398.
+
+## 52. Bass lanes planned over each phrase; why guitar lanes don't follow (2026-12-18)
+
+Step 1 of the chart builders plan (RBU_CUSTOM_SONGS §9). Measured with chartbench (§51) on the 22 official songs.
+- Do the official moves follow our transcribed pitch? For two official gems in a row that both have a transcribed
+  note within 50 ms (up / down / same, official lanes vs our pitch): bass .585 (chance .328), guitar .425 (chance
+  .342). So the official bass charts follow the melody and our bass pitch reads it; the guitar transcription (lowest
+  pitch of a distorted, chordy part) says little about where the official guitar goes. Our standard lanes then lose
+  part of it: bass .474, guitar .406 against the official charts.
+- Where the bass loses it: when our pitch moves, our lanes go the other way 13 % of the time (guitar 11 %) and stay
+  6 % (11 %). The standard rule picks each lane from the last one; at the highway's edge a step up from the right
+  lane has no room and turns back. (autochart.spread_hands, shared by every builder, also turns some fast one-thumb
+  trills, e.g. 1-0-1-0 -> 1-2-1-2.)
+- Tried: lanes learned from the official charts (counts of the official lane move after each pitch step, by lane and
+  gems already on it; the most likely path, Viterbi; learned on one half of the songs, scored on the other). The most
+  likely path stays: guitar repeats .13 official -> .61-.99, bass .28 -> .38-.48, and moves got worse (guitar .405 ->
+  .297-.345) or only better by staying (bass .487 -> .516 without the run memory) - dropped: flatter charts.
+- Kept: charters/moves.py plans the standard rules over the whole song (cheapest path: the other way 10, no move 4,
+  each lane off the step's size 1; the first repeat stays, later ones change thumb; a phrase starts near the
+  standard's start; 0.01 for any lane not the standard's). No numbers learned from the official charts.
+  Bass: moves .487 -> .524 (20 songs up; Still Alive .73 -> .71 and Toxicity .35 -> .33 down), same lane
+  .236 -> .265, style distance the same (repeats .157 -> .153, jumps .130 -> .133), timing unchanged. Guitar: .405 ->
+  .406, The Kill .47 -> .42 and Monkey Wrench .46 -> .40 - not kept. Builder: charters/bass_planned.py ("Planned").

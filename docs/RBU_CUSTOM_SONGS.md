@@ -160,6 +160,7 @@ Our scripts (`rbu-tools\scripts`), in pipeline order:
 | chart | `chartbench.py` | chart builders on the official songs' stems, scored against the official Expert charts (below, "Chart builders") |
 | chart | `reduce.py` | Hard/Medium/Easy from Expert, like the official charts |
 | chart | `chartimport.py` | REAPER/RB MIDI → 480 ticks per beat, PART KEYS → vocals |
+| chart | `partsplice.py` | one part of a chart MIDI put into another, by time ("Rebuild one part", `mksong --part`) |
 | chart | `beatmatch.js` | `.rbu` + donor → `BEATMATCH.STR.EDAT` (song end, music stop, ATM hash, solos); `verify` |
 | chart | `countin.py` | optional drumstick count-in before the music (re-encodes the backing track) |
 | chart | `fxchart.js` | screen effects / raw script calls at chosen times |
@@ -525,11 +526,31 @@ What it does:
   + TEXT (e.g. JB006819 on 2026-11-07; see §2).
   A database folder without a chart works (confirmed in game 2026-11-07: Push It listed and played from ZZCUSTOMDB).
 - Re-run from a later stage with `--from chart` or `--from db` (earlier outputs stay in `songs\Z<NAME>\build\`).
+- **One part only** (`--part drums|guitar|bass|vocals`; Pocket Encore: **Rebuild one part** under "Notes chart" on
+  the song's Audio tab, since 2026-12-18): that part is charted again with its chart builder and the other parts stay
+  exactly as they were.
+  - Automatic chart: the new part goes into the last build's chart (`build\chart\<NAME>.mid`). Which builder made each
+    part is kept in `build\chart\builders.json`; when Settings has another builder for a part, Pocket Encore shows the
+    song as "changed since build". When the audio tracks changed, Pocket Encore charts every part again instead (the
+    kept parts would no longer fit the audio).
+  - Edited chart (`"chart"`): the new part replaces that part in the edited file when the build succeeds; the chart
+    before it is kept as `chart.mid.bak`. The other parts keep their edits.
+  - The part is moved by time, not by tick (`partsplice.py`), since an edited chart has the built chart's tempo map
+    (The Kill and Beautifully: same gems within 0.6 ms).
+  - Fast: the last build's transcription is reused (`build\chart\stems.key.json`, `vocal_notes.key.json`) when it
+    was made from the same audio and, for the part being rebuilt, by the same transcriber. A rebuild takes 3-4 s plus
+    the chart and database steps (16 s when the stems have to be transcribed again).
+  - Same notes as before (since 2026-12-22): `partsplice.py` reports whether the part's events changed. When they
+    didn't, the log says "<part>: nothing changed" and why (the part was already made with that builder, another
+    builder gave the same notes, or the edited chart already has them), an edited chart is left as it is (no `.bak`),
+    and when the song's files also match the last build's (same build id) the log ends with "nothing new to install"
+    instead of the copy hint. Pocket Encore shows the result under Rebuild one part, with the reason.
+    Example: Roman Holiday's bass rebuilt with Planned, the builder that had made it on 2026-12-18.
 
 ### Chart builders (since 2026-12-16)
 
 How each part is charted lives in one module per part in `scripts\charters\`, named `<part>_<name>.py`
-(`drums_standard.py`, `guitar_standard.py`, `bass_standard.py`, `vocals_standard.py`, `vocals_classic.py`).
+(`drums_standard.py`, `guitar_standard.py`, `bass_standard.py`, `vocals_standard.py`, `vocals_classic.py`, `bass_planned.py`).
 Pocket Encore's **Settings → Chart builders** picks one per part (saved in `settings.json` as
 `"charters": { "vocals": "classic" }`; a part not listed uses `standard`), and mksong passes the choice to
 `stemchart.py`, `charters\transcribe_vocals.py` and `autochart.py` as `--charters drums=standard,...`.
@@ -539,6 +560,7 @@ Pocket Encore's **Settings → Chart builders** picks one per part (saved in `se
 | Drums | Standard | `drumhits.py` hits; kick and snare always, cymbals on accents, fills and rolls, genre style (`drumstyle.py`) |
 | Guitar | Standard | `stemchart.pitched_notes` (power chords); lanes follow the melody, chord and held shares by genre (`guitarstyle.py`) |
 | Bass | Standard | `stemchart.pitched_notes` with the gap fill; lanes follow the melody, held and jumps by genre (`bassstyle.py`) |
+| Bass | Planned | the standard bass with its lanes planned over each phrase (`charters\moves.py`): a run up or down never turns back at the edge of the highway |
 | Vocals | Standard | `vocalchart.py` (legato syllables), each syllable where it is sung, held share by genre (`vocalstyle.py`) |
 | Vocals | Classic | `vocalchart.js` (level rises only), syllables snapped to 16ths, the usual held rule: the charts of 0.6 |
 
@@ -867,9 +889,10 @@ when every track has passed its end (the lanes hide).
   clearly worse) → build the user's songs with it and install them → the user plays them and decides: keep as an
   option, drop, or fold into Standard (to decide when the first one wins).
   0. Done (2026-12-18): `chartbench.py` with the layout-free measures.
-  1. Guitar, then bass: **moves** (replaces only `chart`). Learn how official charts turn melody steps into lane
-     moves (our transcribed pitches next to the official gems), tuned on half the songs and checked on the other
-     half. Guitar first: its moves are barely above chance.
+  1. Done for bass (2026-12-18), waiting for the user's playtest: **Bass: Planned** (moves .487 -> .524, style the
+     same; FINDINGS §52). Lanes learned from the official charts made the charts stay on one lane (dropped); guitar
+     gained nothing (our guitar pitch moves agree with the official moves only .425 of the time, chance .342), so
+     the guitar's lanes wait for a better guitar transcription (see "Later, maybe").
   2. **Repeated sections charted the same** (all parts): find the sections that come back (choruses) and give them one
      chart, from the cleanest pass, as the official charts do. A shared helper the builders can use.
   3. Vocals: **more syllables** (split long syllables where the pitch moves; official density 1.75 gems/s, ours 1.44)

@@ -6,7 +6,8 @@ gives each song's genre ({"AFTERLIFE": "METAL", ...}).
 
   python chartbench.py build OUT [--charters drums=...,vocals=...] [--half 0|1] [--songs A,B] [--jobs 4] [--scripts DIR]
       official stems -> stemchart.py -> charters\\transcribe_vocals.py -> autochart.py, as mksong does: OUT\\<SONG>\\
-      chart.mid (and the logs). --scripts runs another copy of the scripts folder (e.g. a frozen one, to compare).
+      chart.mid (and the logs). --scripts runs another copy of the scripts folder (e.g. a frozen one, to compare);
+      --reuse DIR keeps DIR's transcription and only charts again (for builders that change only `chart`).
   python chartbench.py score OUT [OTHER] [--half 0|1] [--songs A,B] [--per-song]
       the measures below for OUT, or OUT -> OTHER with the songs that got clearly worse. Saves OUT\\scores.json.
 
@@ -22,7 +23,7 @@ Measures (Expert gems, per song, then the mean over the songs):
   style      distance to the song's own official chart (mean of |ours - official|): gems a second, chords, held gems,
              a lane repeated, jumps of 2+ lanes (between single gems)
 """
-import argparse, itertools, json, os, subprocess, sys
+import argparse, itertools, json, os, shutil, subprocess, sys
 from concurrent.futures import ThreadPoolExecutor
 
 import numpy as np
@@ -52,7 +53,7 @@ def songs(a):
 
 # ---------------------------------------------------------------- build
 
-def build_one(N, out, scripts, charters, genres):
+def build_one(N, out, scripts, charters, genres, reuse=None):
     R, O = os.path.join(OFF, N), os.path.join(out, N)
     os.makedirs(O, exist_ok=True)
     w = lambda k: os.path.join(R, k)
@@ -64,11 +65,17 @@ def build_one(N, out, scripts, charters, genres):
         if r.returncode:
             raise RuntimeError(f"{name} failed (see {os.path.join(O, name + '.log')})")
         return r.stdout
-    o = run("stemchart", [os.path.join(scripts, "stemchart.py"), os.path.join(O, "stems.mid"), "--drums", w("drums.wav"),
-                          "--bass", w("bass_guitar.wav"), "--guitar", w("lead_guitar.wav"), "--fill", w("fill.wav"),
-                          "--report"] + ch)
+    if reuse:  # the transcription of an earlier build (only the charting runs again)
+        for f in ("stems.mid", "stemchart.log", "voc.json", "vocals.log"):
+            if f != "vocals.log" or os.path.exists(os.path.join(reuse, N, f)):
+                shutil.copyfile(os.path.join(reuse, N, f), os.path.join(O, f))
+        o = open(os.path.join(O, "stemchart.log")).read()
+    else:
+        o = run("stemchart", [os.path.join(scripts, "stemchart.py"), os.path.join(O, "stems.mid"), "--drums", w("drums.wav"),
+                              "--bass", w("bass_guitar.wav"), "--guitar", w("lead_guitar.wav"), "--fill", w("fill.wav"),
+                              "--report"] + ch)
+        run("vocals", [os.path.join(scripts, "charters", "transcribe_vocals.py"), w("vocals.wav"), os.path.join(O, "voc.json")] + ch)
     info = json.loads(o.split("STEMCHART ", 1)[1].splitlines()[0])
-    run("vocals", [os.path.join(scripts, "charters", "transcribe_vocals.py"), w("vocals.wav"), os.path.join(O, "voc.json")] + ch)
     g = genres.get(N)
     run("autochart", [os.path.join(scripts, "autochart.py"), os.path.join(O, "stems.mid"), os.path.join(O, "chart.mid"),
                       "--offset", str(info["offset"]), "--bpm", str(info["bpm"]), "--tempo-map", "--name", N,
@@ -88,7 +95,7 @@ def build(a):
     fails = 0
     def one(N):
         try:
-            build_one(N, a.out, scripts, a.charters, genres)
+            build_one(N, a.out, scripts, a.charters, genres, a.reuse)
             return N, None
         except Exception as e:  # noqa: BLE001 - reported per song
             return N, e
@@ -284,6 +291,8 @@ def main():
             s.add_argument("--charters", help="chart builder per part, e.g. drums=standard,vocals=classic")
             s.add_argument("--jobs", type=int, default=4)
             s.add_argument("--scripts", help="another scripts folder to run (default: this one)")
+            s.add_argument("--reuse", help="an earlier build's folder: keep its transcription, chart again (fast; only "
+                                           "for builders that transcribe as that build did)")
         s.add_argument("--half", type=int, choices=(0, 1), help="every other song (0: from the first, 1: from the second)")
         s.add_argument("--songs", help="only these songs, e.g. THEKILL,TOXICITY")
     a = ap.parse_args()

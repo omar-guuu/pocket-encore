@@ -456,7 +456,8 @@ function chartersPanel(s) {
   };
   return `<section class="panel"><h2>Chart builders</h2>
     <p class="small dim">How each part is charted when Pocket Encore makes a song from its audio tracks or from a plain MIDI. Charts you
-      edited in the chart editor and Rock Band-format MIDIs stay as they are. After a change, the songs it affects need <b>Rebuild song</b>.</p>
+      edited in the chart editor and Rock Band-format MIDIs stay as they are. After a change, the songs it affects need <b>Rebuild song</b>,
+      or just that part rebuilt (<b>Rebuild one part</b> on the song's Audio tab).</p>
     <div class="form">${CHARTER_PARTS.map(row).join("")}</div></section>`;
 }
 async function showSetup() {
@@ -1401,6 +1402,7 @@ function songStatus(s, x) {
 const songStatusHtml = ([k, t, btn]) => `<span class="sdot ${k}" aria-hidden="true"></span><span>${esc(t)}</span>${btn ? `<span class="grow"></span>${btn}` : ""}`;
 function bindSongStatus(folder) {
   document.querySelectorAll('[data-sg="rebuild"]').forEach(b => b.onclick = async () => {
+    PART_NOTE = null;  // a whole-song build: the last one-part result no longer applies
     await runBuild(folder, "auto");
     if (es) { CUR.building = true; $("#sgStatus").innerHTML = songStatusHtml(songStatus(CUR, null)); }
   });
@@ -1530,7 +1532,7 @@ async function showDetails(folder, pane = "details") {
     <div class="pane" data-pane="audio" ${pane === "audio" ? "" : "hidden"}>
       <section class="panel"><h2>Audio tracks</h2><p class="small dim">Changing a track rebuilds the whole song, which can take a few minutes.${au ? ` Length ${fmtTime(au.audioSeconds)}, the music starts at ${au.musicStart ?? "–"} s.` : ""}</p>
         <div class="slots">${stems}</div>${bleed}</section>
-      <section class="panel"><h2>Notes chart</h2>${chart}<input type="hidden" id="f_midi" value="${esc(S.midi || "")}"></section>
+      <section class="panel"><h2>Notes chart</h2>${chart}${partRebuildHtml(s)}<input type="hidden" id="f_midi" value="${esc(S.midi || "")}"></section>
       <section class="panel"><h2>Count-in</h2><label class="inline"><input type="checkbox" id="f_countIn" ${S.countIn ? "checked" : ""}> Automatically add a 4 drumstick count-in before the music starts in game</label></section>
       <section class="panel"><h2>Where the tracks came from</h2><div class="form">
         <label for="f_srcType">Tracks came from</label><select id="f_srcType">${opt([["unknown", "I don't know"], ["ai", "An AI splitter"], ["official", "The official multitracks"], ["multitrack", "Other multitracks"]], src.type || "unknown")}</select>
@@ -1548,6 +1550,7 @@ async function showDetails(folder, pane = "details") {
   document.querySelectorAll("[data-stem]").forEach(inp => inp.addEventListener("change", () => { const n = document.querySelector(`[data-fname="${inp.dataset.stem}"]`); if (n) n.textContent = fileName(inp.value) || "not added"; check(); }));
   document.querySelectorAll("[data-stemrm]").forEach(b => b.onclick = () => { const inp = document.querySelector(`[data-stem="${b.dataset.stemrm}"]`); inp.value = ""; inp.dispatchEvent(new Event("change", { bubbles: true })); b.remove(); });
   $("#f_midi").addEventListener("change", check);
+  bindPartRebuild(folder);
   if ($("#f_nomidi")) $("#f_nomidi").onclick = () => { $("#f_midi").value = ""; $("#f_midi").dispatchEvent(new Event("change", { bubbles: true })); toast("The notes will be made from the audio: save, then rebuild the song"); };
 }
 // the song page follows the edit mode (the json tab and the advanced settings), unless that would lose unsaved changes
@@ -1622,6 +1625,47 @@ async function saveDetails(folder) {
   CUR = await api("PUT", `/api/song/${folder}`, S);
   markSaved();
   toast("Saved");
+}
+// "Rebuild one part" (mksong.js --part): new notes for one instrument with its chart builder; the other parts stay
+const REBUILD_PARTS = ["drums", "guitar", "bass", "vocals"];
+// the last one-part rebuild's result, from its build log line ("bass: nothing changed: ..." or "bass: new notes ...")
+let PART_NOTE = null;  // { folder, part, same, rest }
+const partNoteText = n => n.same
+  ? `<b>${SLOT_LABEL[n.part]} rebuilt: nothing changed.</b> ${esc(n.rest.charAt(0).toUpperCase() + n.rest.slice(1))}. Nothing to install.`
+  : `<b>${SLOT_LABEL[n.part]} rebuilt: new notes</b> ${esc(n.rest)}. Install the song again to play them.`;
+function partRebuildHtml(s) {
+  if (!s.partRebuild || s.status === "not built") return "";
+  const S = s.song, edited = s.chartSource === "edited";
+  const btn = p => { const none = !S.midi && !(S.stems && S.stems[p]);
+    return `<button data-rebuildpart="${p}" ${none ? `disabled title="No ${SLOT_LABEL[p].toLowerCase()} track to make notes from"` : ""}>${SLOT_LABEL[p]}</button>`; };
+  const note = PART_NOTE && PART_NOTE.folder === s.folder ? PART_NOTE : null;
+  return `<h3>Rebuild one part</h3>
+    <p class="small dim">New notes for one instrument, from its chart builder (Settings → Chart builders). ${edited
+      ? "That part's edits are replaced; the other parts keep yours."
+      : "The other parts stay as they are."} Takes a few seconds; if the notes changed, install the song again.</p>
+    <div class="actions">${REBUILD_PARTS.map(btn).join("")}</div>
+    ${note ? `<p class="partnote ${note.same ? "" : "todo"}" role="status">${partNoteText(note)}</p>` : ""}`;
+}
+function bindPartRebuild(folder) {
+  document.querySelectorAll("[data-rebuildpart]").forEach(b => b.onclick = async () => {
+    const p = b.dataset.rebuildpart, name = SLOT_LABEL[p].toLowerCase();
+    if (CUR.chartSource === "edited") {
+      const a = await ask(`Replace your ${name} edits?`, `The ${name} gets new automatic notes from its chart builder. Your other parts keep their edits, and the chart as it is now is kept as ${fileName(CUR.song.chart)}.bak.`, [
+        { label: `Rebuild the ${name}`, value: "go", kind: "primary" }, { label: "Cancel", value: null }]);
+      if (!a) return;
+    }
+    // the build log says whether the part's notes changed, and why not; the page shows it once the build is done
+    let got = null;
+    PART_NOTE = null;
+    window.onBuildLine = l => { const m = /^\s*(drums|guitar|bass|vocals): (nothing changed: |new notes )(.*)$/.exec(l); if (m && m[1] === p) got = { same: m[2] !== "new notes ", rest: m[3] }; };
+    window.onBuildEnd = code => {
+      window.onBuildLine = window.onBuildEnd = null;
+      if (code === "0" && got) { PART_NOTE = { folder, part: p, ...got }; toast(got.same ? `${SLOT_LABEL[p]}: nothing changed, nothing to install` : `${SLOT_LABEL[p]}: new notes, install the song again`); }
+      return false;  // the page refreshes as after any build, and shows the result under Rebuild one part
+    };
+    await runBuild(folder, "auto", { part: p });
+    if (es && $("#sgStatus")) { CUR.building = true; $("#sgStatus").innerHTML = songStatusHtml(songStatus(CUR, null)); }
+  });
 }
 async function revertChart(folder) {
   // the page reloads afterwards, so unsaved Details changes would go: offer to save them first
@@ -2074,7 +2118,7 @@ async function runBuild(folder, from, opts = {}) {
       { label: "Cancel", value: null }]);
     if (!a || (a === "save" && !(await saveGuard(g)))) return;
   }
-  try { await api("POST", `/api/build/${folder}?from=${from}`); } catch (e) { fail("Build couldn't start")(e); if (window.onBuildEnd) window.onBuildEnd("start"); return; }
+  try { await api("POST", `/api/build/${folder}?from=${from}${opts.part ? `&part=${opts.part}` : ""}`); } catch (e) { fail("Build couldn't start")(e); if (window.onBuildEnd) window.onBuildEnd("start"); return; }
   if (opts.quiet) $("#buildToggle").classList.remove("hidden"); else showBuildPanel(true);
   followBuild();
 }
