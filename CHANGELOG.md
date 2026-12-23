@@ -2,7 +2,9 @@
 
 What changed in each version of Pocket Encore. The newest version is first.
 
-## Unreleased
+## 0.8.1 Beta (2026-12-23)
+
+Color themes with a new look, the Pocket Encore icon, a simpler guitar for busy songs, and chart builders per song.
 
 ### Color themes
 - **Settings → Look → Colors**: five color themes, each in light and dark: **Encore** (the new default, navy and blue
@@ -15,6 +17,12 @@ What changed in each version of Pocket Encore. The newest version is first.
 - Pocket Encore has its own icon: the note highway seen head-on, with a red, a yellow and a green gem in their lanes.
   It shows next to the name in the top bar, on the first-time setup, in the window, the installer and the shortcuts
   (`pocketencore.ico` and `pocketencore.svg` replace `rbu.ico`).
+
+### Chart builders
+- **Simple guitar**: the Rules guitar made easier for busy songs: the song's core rhythm, chords only on the strong
+  beats, lane moves of one lane, fast alternations shared on the two middle lanes.
+- **Chart builders for this song**: on a song's **Audio** tab, pick another builder for any part of that song only (for
+  example the Simple guitar on one busy song); "As in Settings" follows Settings → Chart builders.
 
 ## 0.8.0 Beta (2026-12-23)
 

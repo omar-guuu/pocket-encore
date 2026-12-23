@@ -552,8 +552,12 @@ What it does:
 How each part is charted lives in one module per part in `scripts\charters\`, named `<part>_<name>.py`
 (`drums_standard.py`, `guitar_standard.py`, `bass_standard.py`, `vocals_standard.py`, `vocals_classic.py`, `bass_planned.py`).
 Pocket Encore's **Settings → Chart builders** picks one per part (saved in `settings.json` as
-`"charters": { "vocals": "classic" }`; a part not listed uses `standard`), and mksong passes the choice to
-`stemchart.py`, `charters\transcribe_vocals.py` and `autochart.py` as `--charters drums=standard,...`.
+`"charters": { "vocals": "classic" }`; a part not listed uses `rules` since 0.8.0, `scripts\settings.js`
+DEFAULT_CHARTER), and mksong passes the choice to `stemchart.py`, `charters\transcribe_vocals.py` and `autochart.py` as
+`--charters drums=rules,...`. A song can use builders of its own, part by part: song.json `"charters": { "guitar":
+"simple" }` goes over Settings' (Pocket Encore: the song's Audio tab → **Chart builders for this song**, "As in
+Settings" or a builder; since 2026-12-23). Rebuild one part, `builders.json` and "changed since build" all use the
+song's builders.
 
 | Part | Module | What it does |
 |---|---|---|
@@ -566,6 +570,7 @@ Pocket Encore's **Settings → Chart builders** picks one per part (saved in `se
 | Bass | Repeats | the Planned bass; a bass line that comes back gets the chart of its most typical pass, as for the guitar |
 | Drums | Rules | the Repeats drums, no two gems closer than a 16th (the one on the stronger beat stays) |
 | Guitar | Rules | the authoring rules (`charters\rules.py`): Repeats + lanes planned to follow the melody + a bar moved a lane where that keeps the motion + noisy bars as steady 16ths (keeping the lanes) + a note held when its tail (a 16th before the next gem) is longer than a 16th + no two gems closer than a 16th |
+| Guitar | Simple | the Rules guitar made easier (`charters\guitar_simple.py`): the song's core rhythm, chords only on beats 1 and 3, lane moves of 1, fast alternations on the middle lanes |
 | Bass | Rules | Repeats (on Planned) + a bar moved a lane where that keeps the motion + a note held when its tail (a 16th before the next gem) is longer than a 16th + no two gems closer than a 16th |
 | Vocals | Rules | the standard vocals, a syllable held when its tail is longer than a 16th (tails still end 300 ms before the next gem) |
 | Vocals | Standard | `vocalchart.py` (legato syllables), each syllable where it is sung, held share by genre (`vocalstyle.py`) |
@@ -920,8 +925,9 @@ when every track has passed its end (the lanes hide).
   4. Drums: **groove** (each section's bar pattern kept steady) and **a layout per song** (which lane the kick, snare,
      hi-hat and crashes use, chosen per song as the official charters do; the standard builder uses one layout for
      every song). Kick and snare keep their own lanes within the song.
-  5. Guitar: **simple** (fewer chords, smaller jumps; density from the song itself) for songs like The Kill; judged by
-     playing, not by the bench.
+  5. Done (2026-12-23), playtested and kept as an option (in 0.8.1): **Guitar: Simple** (FINDINGS §56), on The Kill
+     (auto test) and Roman Holiday through their own chart builders (song.json "charters"). Chords only on beats 1 and 3, 2+ lane moves as 1 lane, fast one-thumb alternations on the middle
+     lanes, the song's core rhythm. Judged by playing, not by the bench.
   Later, maybe: another transcriber for `transcribe` (an open-source pitch model for guitar and bass; a big install)
   if 1-2 do not move the scores.
 - Done (decided 2026-11-27): the Easy Edit / Advanced Edit split. Advanced only: Effects & Band Anims singer mic

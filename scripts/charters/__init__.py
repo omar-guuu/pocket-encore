@@ -20,6 +20,7 @@ the transcription or only the charting):
     held(ctx) -> share of the Expert gems to hold (0-1), None for the usual rule (autochart.SUS), or "rules" for the
         authoring rules (autochart.rules_tail)
     MIN_SPACING = True (optional): no two Expert gems closer than a 16th (autochart.sixteenth_spacing)
+    SMALL_JUMPS = True (optional): fast one-thumb alternations go to the middle lanes (autochart.spread_hands)
     chart may set ctx["keep"][part] = {ticks}: Expert gems reduce.py's pruning keeps however close they are
   vocals
     transcribe(wav_path, out_json, ctx)   writes {"notes": [{"t": s, "d": s, "lane": 0-3}]} from the vocal stem
@@ -57,6 +58,7 @@ class Charter:
         base = mod if name == DEFAULT else importlib.import_module(f"charters.{part}_{DEFAULT}")
         self.label = getattr(mod, "LABEL", name)
         self.min_spacing = getattr(mod, "MIN_SPACING", None)  # True: no two Expert gems closer than a 16th
+        self.small_jumps = getattr(mod, "SMALL_JUMPS", None)  # True: fast alternations shared on the middle lanes
         for f in FUNCS[part]:
             setattr(self, f, getattr(mod, f, None) or getattr(base, f))
 

@@ -530,3 +530,4 @@ button.primary, a.btn.primary, .seg button.on, .mixer button.on, .fchip.on, .fch
 .palettes .chips i { width: 12px; height: 18px; display: block; border: 1px solid rgba(128,128,128,.45); }
 .palettes .chips i + i { margin-left: -1px; }
 .palettes .chips i:first-child { border-radius: 3px 0 0 3px; } .palettes .chips i:last-child { border-radius: 0 3px 3px 0; }
+.builders label { margin-right: 10px; }

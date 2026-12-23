@@ -133,9 +133,9 @@ function inputsHash(folder) {
   if (S.midi) add(path.resolve(dir, S.midi));
   if (typeof S.effects === "string") add(path.resolve(dir, S.effects));
   for (const k of Object.keys(S.stems || {})) { const p = path.resolve(dir, S.stems[k]); try { const st = fs.statSync(p); h.update(`${p}\0${st.size}\0${st.mtimeMs}`); } catch { h.update(p + "\0missing"); } }
-  // the chart builders (Settings), when they chart this song: only when one isn't standard, so songs built before
-  // the setting existed stay up to date
-  const ch = settings.chartersArg(settings.load().charters);
+  // the chart builders (Settings, with the song's own "charters" over them), when they chart this song: only when one
+  // isn't standard, so songs built before the setting existed stay up to date
+  const ch = settings.chartersArg(songBuilders(S));
   if (ch && chartedAutomatically(dir, S)) h.update("charters\0" + ch);
   return h.digest("hex");
 }
@@ -154,12 +154,16 @@ const rockBandMidi = (dir, S) => {
 // from (its stems, or a plain MIDI)
 const canRebuildPart = (dir, S) => !S.imported && !rockBandMidi(dir, S) && (!S.chart || !!S.midi || !!(S.stems && S.stems.drums));
 const CHART_PARTS = ["drums", "guitar", "bass", "vocals"];
+// the chart builders this song uses: Settings', with song.json "charters" over them (an unknown name: Settings')
+function songBuilders(S) {
+  try { return settings.songCharters(S); } catch { return settings.load().charters; }
+}
 // The parts of an automatic chart whose chart builder (build/chart/builders.json, written by mksong.js) isn't the one
 // Settings has now: a one-part rebuild leaves the other parts as they were made
 function staleBuilders(dir, S) {
   if (!chartedAutomatically(dir, S)) return [];
   let made; try { made = JSON.parse(fs.readFileSync(path.join(dir, "build", "chart", "builders.json"), "utf8")); } catch { return []; }
-  const now = settings.load().charters || {};
+  const now = songBuilders(S);
   return CHART_PARTS.filter(p => (made[p] || "standard") !== (now[p] || "standard"));
 }
 
@@ -281,6 +285,8 @@ function details(folder) {
   s.reaper = fs.existsSync(path.join(REAPER, folder, `${folder}_auto.mid`));
   s.buildLog = fs.existsSync(path.join(dir, "build", "build.log"));
   s.partRebuild = canRebuildPart(dir, S);
+  // the song page's chart builder menus: each part's builders, and what Settings has (song.json "charters" goes over it)
+  s.builders = { modules: settings.charterModules(), settings: settings.load().charters };
   return s;
 }
 function loadEffects(folder, S) {

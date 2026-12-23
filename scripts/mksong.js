@@ -32,6 +32,8 @@
 //   "starsScale": 1,               star thresholds x this (> 1 harder, < 1 easier); default from the chart (beatmatch.js)
 //   "startPart": "auto",           the part the song starts on in game: drums, bass, guitar, vocals; auto = the part that
 //                                  plays first (guitar on a tie), as the official charts do (FINDINGS §55)
+//   "charters": { "guitar": "simple" }  this song's chart builders, part by part (scripts/charters/<part>_<name>.py);
+//                                  a part not listed uses Settings' (Pocket Encore: Audio tab → Notes chart)
 //   "countIn": false,              true = 4 drumstick clicks on the beats before the music starts (lead-in >= 4.5 s)
 //   "leadIn": null,                seconds of silence before the stems; default: enough that nothing sounds before 3 s
 //                                  (official songs' first notes come after ~3 s); 0 = none. song.json times stay in
@@ -79,7 +81,7 @@ const SCRIPTS = __dirname;
 const SETTINGS = require("./settings.js").load();  // rbu-tools/settings.json: music folder, python, at3tool, mid2rbu
 const PY = SETTINGS.python, AT3TOOL = SETTINGS.at3tool, MID2RBU = SETTINGS.mid2rbu, DEFAULT_MUSIC = SETTINGS.music;
 // The chart builder of each part (Settings → Chart builders; scripts/charters/): "" when all are standard
-const CHARTERS = require("./settings.js").chartersArg(SETTINGS.charters);
+let CHARTERS = require("./settings.js").chartersArg(SETTINGS.charters);  // the song's own choice goes over it in main()
 process.env.PE_NODE = process.execPath;  // a chart builder that runs a Node script (vocals classic: vocalchart.js)
 const DB_FOLDER = "ZZCUSTOMDB";
 // Chart container and song-list base come from the game mode (game.js): DLC (SHESNOTTHERE + YOURENOROCKNROLLFUN),
@@ -311,7 +313,7 @@ function midiInfo(midi, extra = []) {
   return JSON.parse(line.slice(9));
 }
 
-// The chosen chart builder of a part (Settings → Chart builders), and the file of the one that transcribes its stem
+// The chosen chart builder of a part (Settings → Chart builders, or song.json "charters"; main()), and the file of the one that transcribes its stem
 // (a builder without its own transcribe() uses the standard one; charters/__init__.py)
 const builderOf = part => (SETTINGS.charters || {})[part] || "standard";
 function transcriberFile(part) {
@@ -650,6 +652,12 @@ function main() {
   const jsonPath = a.find(x => x.endsWith(".json"));
   if (!jsonPath) { console.log("usage: mksong.js <songs/ZNAME/song.json> [--music <MUSIC dir>] [--out <dir>] [--from audio|chart|db]"); process.exit(1); }
   const S = JSON.parse(fs.readFileSync(jsonPath, "utf8"));
+  // "charters": this song's chart builders, part by part, over Settings' (e.g. { "guitar": "simple" })
+  if (S.charters) {
+    const st = require("./settings.js");
+    SETTINGS.charters = st.songCharters(S, SETTINGS.charters);
+    CHARTERS = st.chartersArg(SETTINGS.charters);
+  }
   S._dir = path.dirname(path.resolve(jsonPath));
   S.folder = String(S.folder || "").toUpperCase();
   if (!/^Z[A-Z0-9]{1,46}$/.test(S.folder)) throw new Error('"folder" must start with Z and be A-Z/0-9 (max 47 chars)');

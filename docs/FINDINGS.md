@@ -1413,3 +1413,19 @@ earlier; Love Spreads guitar, drums 0.4 s earlier). beatmatch.js build writes it
 earliest first Expert gem, guitar when within 50 ms of it: 20 of 22); mksong passes song.json "startPart"; the chart
 editor's **Starts on** sets it (saved in song.json only, so an automatic chart stays automatic). Not yet confirmed in
 game: Roman Holiday (drums), Push It (drums) and Miracle Man (vocals) are the first customs built with it.
+
+## 56. A simpler guitar ("Simple", chart builders plan step 5; 2026-12-23)
+
+The Rules guitar made easier to read, for busy songs such as The Kill (charters/guitar_simple.py). Bench on the 22
+official songs (vs the Rules guitar; judged by playing, not by these numbers): timing .768 -> .768, moves .402 -> .380
+(chance .356 -> .342; 8 songs clearly worse, as expected of a simpler chart), style: fewer chords (191 chords made
+single gems on The Kill, 461 on Constant Motion), fewer jumps (394 / 1456 moves of 2+ lanes made 1 lane).
+- Core rhythm (each bar keeps the 16ths that have a gem in >= CORE of the bars with gems 4 bars either side, plus beats
+  and held notes): CORE .35 left out 7-30 gems a song, .5 13-88, .65 76-203; density barely moves (The Kill 5.13 ->
+  5.08 gems/s at .5, 4.82 at .65; official 4.23), since most of our guitar gems are on beats. Kept at .5.
+- The shared thumb spreading (autochart.spread_hands: a fast one-thumb alternation x y x y moves every y to the other
+  thumb, 0<->2 / 1<->3) put 3-lane jumps back (0 3 0 3): with SMALL_JUMPS the run goes to the middle lanes instead
+  (1 2 1 2). Jumps of 2+ lanes between single gems: The Kill 12 % -> 2 %, Roman Holiday 10 % -> 8 % (the rest where the
+  spacing step leaves out a gem in between).
+- On the user's songs: The Kill (auto test) 1513 -> 1332 Expert guitar gems, chords 10 %; Roman Holiday 1319 -> 1106,
+  4.0 gems/s, chords 8 %.

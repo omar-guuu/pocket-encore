@@ -50,6 +50,16 @@ function chartersOf(c) {
   }
   return out;
 }
+// A song's chart builders: Settings' choice (base), with song.json "charters" ({ part: name }) over it, part by part
+function songCharters(S, base = load().charters) {
+  const mods = charterModules(), out = { ...base };
+  for (const [p, name] of Object.entries((S && S.charters) || {})) {
+    if (!PARTS.includes(p)) throw new Error(`song.json "charters": no part "${p}" (drums, guitar, bass, vocals)`);
+    if (!mods[p].some(m => m.id === name)) throw new Error(`song.json "charters": no ${p} chart builder "${name}" (scripts/charters/${p}_${name}.py)`);
+    out[p] = name;
+  }
+  return out;
+}
 // "drums=rules,..." for --charters, or "" when every part uses its standard builder (the scripts' default)
 const chartersArg = c => PARTS.some(p => c[p] !== "standard") ? PARTS.map(p => `${p}=${c[p]}`).join(",") : "";
 
@@ -128,4 +138,4 @@ function check(over = {}) {
 }
 
 const redetect = () => { detected = null; return detectGame(); };
-module.exports = { load, save, check, gameMode, configured, redetect, charterModules, chartersArg, PARTS, FILE, TOOLS, URLS };
+module.exports = { load, save, check, gameMode, configured, redetect, charterModules, chartersArg, songCharters, PARTS, FILE, TOOLS, URLS };

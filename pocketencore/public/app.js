@@ -463,7 +463,8 @@ function chartersPanel(s) {
   return `<section class="panel"><h2>Chart builders</h2>
     <p class="small dim">How each part is charted when Pocket Encore makes a song from its audio tracks or from a plain MIDI. Charts you
       edited in the chart editor and Rock Band-format MIDIs stay as they are. After a change, the songs it affects need <b>Rebuild song</b>,
-      or just that part rebuilt (<b>Rebuild one part</b> on the song's Audio tab).</p>
+      or just that part rebuilt (<b>Rebuild one part</b> on the song's Audio tab). A song can use other builders of its own (its
+      Audio tab → <b>Chart builders for this song</b>).</p>
     <div class="form">${CHARTER_PARTS.map(row).join("")}</div></section>`;
 }
 async function showSetup() {
@@ -1547,7 +1548,7 @@ async function showDetails(folder, pane = "details") {
     <div class="pane" data-pane="audio" ${pane === "audio" ? "" : "hidden"}>
       <section class="panel"><h2>Audio tracks</h2><p class="small dim">Changing a track rebuilds the whole song, which can take a few minutes.${au ? ` Length ${fmtTime(au.audioSeconds)}, the music starts at ${au.musicStart ?? "–"} s.` : ""}</p>
         <div class="slots">${stems}</div>${bleed}</section>
-      <section class="panel"><h2>Notes chart</h2>${chart}${partRebuildHtml(s)}<input type="hidden" id="f_midi" value="${esc(S.midi || "")}"></section>
+      <section class="panel"><h2>Notes chart</h2>${chart}${songBuildersHtml(s)}${partRebuildHtml(s)}<input type="hidden" id="f_midi" value="${esc(S.midi || "")}"></section>
       <section class="panel"><h2>Count-in</h2><label class="inline"><input type="checkbox" id="f_countIn" ${S.countIn ? "checked" : ""}> Automatically add a 4 drumstick count-in before the music starts in game</label></section>
       <section class="panel"><h2>Where the tracks came from</h2><div class="form">
         <label for="f_srcType">Tracks came from</label><select id="f_srcType">${opt([["unknown", "I don't know"], ["ai", "An AI splitter"], ["official", "The official multitracks"], ["multitrack", "Other multitracks"]], src.type || "unknown")}</select>
@@ -1624,6 +1625,11 @@ async function saveDetails(folder) {
   if (Object.keys(src).length) S.stemSource = src; else delete S.stemSource;
   setOrDelete(S, "midi", v("#f_midi"));
   if ($("#f_countIn").checked) S.countIn = true; else delete S.countIn;
+  if (document.querySelector("[data-charter]")) {  // this song's chart builders: only the parts not "As in Settings"
+    const ch = {};
+    document.querySelectorAll("[data-charter]").forEach(e => { if (e.value) ch[e.dataset.charter] = e.value; });
+    if (Object.keys(ch).length) S.charters = ch; else delete S.charters;
+  }
   setOrDelete(S, "leadIn", v("#f_leadIn") === "" ? "" : Number(v("#f_leadIn")));
   setOrDelete(S, "starsScale", v("#f_starsScale") === "" ? "" : Number(v("#f_starsScale")));
   setOrDelete(S, "loudness", v("#f_loudness") === "" ? "" : Number(v("#f_loudness")));
@@ -1648,6 +1654,19 @@ let PART_NOTE = null;  // { folder, part, same, rest }
 const partNoteText = n => n.same
   ? `<b>${SLOT_LABEL[n.part]} rebuilt: nothing changed.</b> ${esc(n.rest.charAt(0).toUpperCase() + n.rest.slice(1))}. Nothing to install.`
   : `<b>${SLOT_LABEL[n.part]} rebuilt: new notes</b> ${esc(n.rest)}. Install the song again to play them.`;
+// This song's chart builders (song.json "charters"), part by part over Settings → Chart builders
+function songBuildersHtml(s) {
+  if (!s.partRebuild || !s.builders) return "";
+  const own = s.song.charters || {}, M = s.builders.modules, set = s.builders.settings || {};
+  const lab = (p, id) => (M[p].find(m => m.id === id) || { label: id || "Standard" }).label;
+  const sel = p => `<label class="inline small">${SLOT_LABEL[p]} <select id="f_ch_${p}" data-charter="${p}" aria-label="${SLOT_LABEL[p]} chart builder for this song">
+      <option value="">As in Settings (${esc(lab(p, set[p]))})</option>
+      ${M[p].map(m => `<option value="${esc(m.id)}" ${own[p] === m.id ? "selected" : ""} title="${esc(m.about)}">${esc(m.label)}</option>`).join("")}</select></label>`;
+  return `<h3>Chart builders for this song</h3>
+    <p class="small dim">How each part of this song is charted. <i>As in Settings</i> follows Settings → Chart builders; another
+      choice is for this song only. After a change, save, then rebuild the song or just that part.</p>
+    <div class="actions builders">${REBUILD_PARTS.map(sel).join("")}</div>`;
+}
 function partRebuildHtml(s) {
   if (!s.partRebuild || s.status === "not built") return "";
   const S = s.song, edited = s.chartSource === "edited";
@@ -1655,7 +1674,7 @@ function partRebuildHtml(s) {
     return `<button data-rebuildpart="${p}" ${none ? `disabled title="No ${SLOT_LABEL[p].toLowerCase()} track to make notes from"` : ""}>${SLOT_LABEL[p]}</button>`; };
   const note = PART_NOTE && PART_NOTE.folder === s.folder ? PART_NOTE : null;
   return `<h3>Rebuild one part</h3>
-    <p class="small dim">New notes for one instrument, from its chart builder (Settings → Chart builders). ${edited
+    <p class="small dim">New notes for one instrument, from its chart builder (above). ${edited
       ? "That part's edits are replaced; the other parts keep yours."
       : "The other parts stay as they are."} Takes a few seconds; if the notes changed, install the song again.</p>
     <div class="actions">${REBUILD_PARTS.map(btn).join("")}</div>

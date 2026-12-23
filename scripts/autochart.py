@@ -68,10 +68,12 @@ def notes_of(track):
 FAST_MS = 250
 
 
-def spread_hands(events, timing, fast_ms=FAST_MS, longest=2):
+def spread_hands(events, timing, fast_ms=FAST_MS, longest=2, adjacent=False):
     """A run of fast one-thumb lane changes (x y x y ... on lanes 0/1 or 2/3, single gems <= fast_ms apart) longer
     than `longest` changes keeps x and moves every y to the same place on the other thumb (0<->2, 1<->3), so the
-    alternation is shared by both thumbs. Returns (events, number of gems moved)."""
+    alternation is shared by both thumbs. adjacent (builders with SMALL_JUMPS, e.g. the Simple guitar): the run moves
+    to the two middle lanes instead (1 2 1 2, in the run's direction), so its moves stay one lane. Returns (events,
+    number of gems moved)."""
     hand = lambda l: 0 if l < 2 else 1
     ev = [list(e) for e in events]
     ms = [timing.ms(e[0]) for e in ev]
@@ -90,10 +92,19 @@ def spread_hands(events, timing, fast_ms=FAST_MS, longest=2):
             m += 1
         if m - k > longest:
             (y,) = ev[k + 1][2]
-            other = {0: 2, 1: 3, 2: 0, 3: 1}[y]
-            for j in range(k + 1, m + 1, 2):
-                ev[j][2] = {other}
-                moved += 1
+            if adjacent:
+                (x,) = ev[k][2]
+                lx, ly = (1, 2) if x < y else (2, 1)
+                for j in range(k, m + 1):
+                    want = lx if (j - k) % 2 == 0 else ly
+                    if ev[j][2] != {want}:
+                        ev[j][2] = {want}
+                        moved += 1
+            else:
+                other = {0: 2, 1: 3, 2: 0, 3: 1}[y]
+                for j in range(k + 1, m + 1, 2):
+                    ev[j][2] = {other}
+                    moved += 1
         k = max(m, k + 1)
     return [tuple(e) for e in ev], moved
 
@@ -344,7 +355,7 @@ def main():
             times = detect_onsets(f"{a.intro_stems}/{stem}", a.intro_start, a.offset - 0.05)
             events = intro_events(times, sec_to_tick, lead, INTRO_LANES[name]) + events
         if name != "drums":
-            events, moved = spread_hands(events, timing)
+            events, moved = spread_hands(events, timing, adjacent=bool(ch[name].small_jumps))
             if moved:
                 print(f"{name}: {moved} gems moved to the other thumb (fast one-thumb alternations)")
         if ch[name].min_spacing:
