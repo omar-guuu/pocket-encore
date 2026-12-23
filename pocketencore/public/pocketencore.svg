@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <!-- Pocket Encore: the note highway seen head-on, with red, yellow and green gems in their own lanes (Encore colors) -->
+  <rect x="2" y="2" width="60" height="60" rx="14" fill="#0d0f0e"/>
+  <path d="M25 8 H39 L57 58 H7 Z" fill="#1e2952"/>
+  <path d="M28.5 8 L19.5 58 M32 8 V58 M35.5 8 L44.5 58" stroke="#3a7fc3" stroke-width="1.6"/>
+  <path d="M9 47 H55" stroke="#c3dbed" stroke-width="2.6" stroke-linecap="round"/>
+  <ellipse cx="16.2" cy="47" rx="5.4" ry="3.4" fill="#e65050" stroke="#c3dbed" stroke-width="1.2"/>
+  <ellipse cx="28.3" cy="30" rx="3.4" ry="2.1" fill="#e8c440" stroke="#c3dbed" stroke-width="0.9"/>
+  <ellipse cx="39.7" cy="17" rx="2.2" ry="1.3" fill="#4cc466" stroke="#c3dbed" stroke-width="0.7"/>
+</svg>

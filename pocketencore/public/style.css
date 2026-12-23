@@ -1,4 +1,6 @@
-/* Themes: data-theme="dark" | "light" on <html>, set before the first paint by index.html (Auto follows Windows). */
+/* Themes: data-theme="dark" | "light" on <html>, set before the first paint by index.html (Auto follows Windows).
+   Colors: data-palette on <html> picks the color theme (Settings → Look). The two blocks below are Classic; each other
+   palette, further down, overrides the main colors for dark and light. Encore is the default. */
 :root, :root[data-theme="dark"] {
   color-scheme: dark;
   --bg: #15171c; --panel: #1e2128; --panel2: #262a33; --line: #343945; --text: #e4e6eb; --dim: #9aa1ad;
@@ -9,6 +11,7 @@
   --mute: #b48cff; --mute-line: #5b3f8f; --solo: #ff6b6b; --solo-line: #8a3434;
   --shape-on-bg: #2c3442; --shape-on-line: #ffffff; --shape-lane: #1c2028;
   --control-line: #6b7385;  /* field and button borders: 3:1 against the panels (WCAG 1.4.11) */
+  --brand: var(--accent); --band: transparent; --on-primary: var(--text);  /* brand: hero frame; band: line on top of the header; on-primary: text on --primary */
 }
 :root[data-theme="light"] {
   color-scheme: light;
@@ -20,7 +23,20 @@
   --mute: #6a3fc0; --mute-line: #c3b0ec; --solo: #c0282d; --solo-line: #e8a8a8;
   --shape-on-bg: #dfe7f3; --shape-on-line: #1d2026; --shape-lane: #e3e6eb;
   --control-line: #7a828f;
+  --brand: var(--accent); --band: transparent; --on-primary: var(--text);
 }
+/* Color themes (Settings → Look → Colors). Encore, the default, is built on the palette 0d0f0e 1e2952 a6272c 3a7fc3 c3dbed:
+   its red is the brand color only (header band, hero frame), never a button or a status, so it can't be taken for an
+   error; buttons use the blue. Every text color passes 4.5:1 (WCAG AA) on the panels, borders 3:1. The chart editor,
+   the highway and the lane colors keep their own colors in every theme. */
+:root[data-palette="encore"][data-theme="dark"] { color-scheme: dark; --bg: #0d0f0e; --panel: #151b33; --panel2: #1e2952; --line: #2f3d70; --text: #eef4fa; --dim: #a9c0d8; --accent: #6aa8e6; --brand: #a6272c; --primary: #3a7fc3; --on-primary: #0d0f0e; --ok: #5cc98a; --warn: #f0c05a; --bad: #ff8a8a; --control-line: #697991; --ok-line: #35695a; --warn-line: #786545; --bad-line: #7e4d5a; --danger-line: #7e4d5a; --log-bg: #0a0b0a; --tip-bg: #090a0a; --canvas-bg: #0b0d0c; --toast-ok: #274649; --toast-bad: #503749; --shape-lane: #111520; --shape-on-bg: #243453; --band: #a6272c; }
+:root[data-palette="encore"][data-theme="light"] { color-scheme: light; --bg: #f3f7fb; --panel: #ffffff; --panel2: #e4eef8; --line: #c3dbed; --text: #0d0f0e; --dim: #4a5670; --accent: #2a62a3; --brand: #a6272c; --primary: #1e2952; --on-primary: #ffffff; --ok: #1b7a3d; --warn: #8a5f00; --bad: #c0282d; --control-line: #7d8598; --ok-line: #98c3a8; --warn-line: #cab78c; --bad-line: #e39ea0; --danger-line: #e39ea0; --log-bg: #f9fbfd; --tip-bg: #ffffff; --canvas-bg: #f7f9fc; --toast-ok: #ddebe2; --toast-bad: #f6dfe0; --shape-lane: #f9fbfd; --shape-on-bg: #d9e3ee; --band: #a6272c; }
+:root[data-palette="stage"][data-theme="dark"] { color-scheme: dark; --bg: #130e17; --panel: #1d1623; --panel2: #281f30; --line: #3b2e47; --text: #f4eef7; --dim: #b6a8c2; --accent: #ff5c93; --brand: #ff5c93; --primary: #ff5c93; --on-primary: #1a0710; --ok: #5cd18c; --warn: #f5c451; --bad: #ff8c5a; --control-line: #766b7f; --ok-line: #396a52; --warn-line: #7e6438; --bad-line: #834b3c; --danger-line: #834b3c; --log-bg: #0e0a11; --tip-bg: #0d0a10; --canvas-bg: #100c14; --toast-ok: #2d453d; --toast-bad: #563431; --shape-lane: #18121d; --shape-on-bg: #462337; --band: #ff5c93; }
+:root[data-palette="stage"][data-theme="light"] { color-scheme: light; --bg: #fbf6fa; --panel: #ffffff; --panel2: #f3eaf1; --line: #e3d4e0; --text: #1e1422; --dim: #5f5168; --accent: #b8155a; --brand: #b8155a; --primary: #b8155a; --on-primary: #ffffff; --ok: #1a7a42; --warn: #8a5c00; --bad: #b33a12; --control-line: #8c8292; --ok-line: #98c3aa; --warn-line: #cab68c; --bad-line: #dda694; --danger-line: #dda694; --log-bg: #fdfafc; --tip-bg: #ffffff; --canvas-bg: #fcf9fc; --toast-ok: #ddebe3; --toast-bad: #f4e1db; --shape-lane: #fdfafc; --shape-on-bg: #f2d5e1; --band: #b8155a; }
+:root[data-palette="denim"][data-theme="dark"] { color-scheme: dark; --bg: #101a30; --panel: #17233f; --panel2: #1f2e50; --line: #2f4069; --text: #eef2fb; --dim: #a9b6d1; --accent: #ffc04d; --brand: #ffc04d; --primary: #ffc04d; --on-primary: #1f1604; --ok: #5fd394; --warn: #ffa36b; --bad: #ff7b7b; --control-line: #6d7a95; --ok-line: #377265; --warn-line: #7f5d53; --bad-line: #7f4b5a; --danger-line: #7f4b5a; --log-bg: #0c1424; --tip-bg: #0b1222; --canvas-bg: #0e1629; --toast-ok: #294f54; --toast-bad: #51394e; --shape-lane: #141e38; --shape-on-bg: #413f42; --band: #ffc04d; }
+:root[data-palette="denim"][data-theme="light"] { color-scheme: light; --bg: #f3f5fa; --panel: #ffffff; --panel2: #e9edf6; --line: #cfd7e8; --text: #141d31; --dim: #4c576f; --accent: #2c4489; --brand: #2c4489; --primary: #2c4489; --on-primary: #ffffff; --ok: #1a7a45; --warn: #9a4a00; --bad: #c02a2a; --control-line: #7e8697; --ok-line: #98c3ab; --warn-line: #d2ae8c; --bad-line: #e39f9f; --danger-line: #e39f9f; --log-bg: #f9fafc; --tip-bg: #ffffff; --canvas-bg: #f7f8fc; --toast-ok: #ddebe3; --toast-bad: #f6dfdf; --shape-lane: #f9fafc; --shape-on-bg: #d9ddea; --band: #2c4489; }
+:root[data-palette="highway"][data-theme="dark"] { color-scheme: dark; --bg: #0c1116; --panel: #141b23; --panel2: #1c2530; --line: #2c3644; --text: #e8eef4; --dim: #9aa8b7; --accent: #45cfff; --brand: #45cfff; --primary: #45cfff; --on-primary: #03202c; --ok: #3fd17f; --warn: #f2b632; --bad: #ff6b6b; --control-line: #66717d; --ok-line: #276d4c; --warn-line: #78612a; --bad-line: #7e3f43; --danger-line: #7e3f43; --log-bg: #090d10; --tip-bg: #080c0f; --canvas-bg: #0a0e13; --toast-ok: #1f483a; --toast-bad: #4f2f35; --shape-lane: #10161c; --shape-on-bg: #1d3b4b; --band: #45cfff; }
+:root[data-palette="highway"][data-theme="light"] { color-scheme: light; --bg: #f4f6f9; --panel: #ffffff; --panel2: #ebeff4; --line: #d3dae3; --text: #10171f; --dim: #4a5664; --accent: #006a9e; --brand: #006a9e; --primary: #006a9e; --on-primary: #ffffff; --ok: #17793f; --warn: #8f5a00; --bad: #c0282d; --control-line: #7e8791; --ok-line: #97c3a9; --warn-line: #cdb58c; --bad-line: #e39ea0; --danger-line: #e39ea0; --log-bg: #fafafc; --tip-bg: #ffffff; --canvas-bg: #f7f9fb; --toast-ok: #dcebe2; --toast-bad: #f6dfe0; --shape-lane: #fafafc; --shape-on-bg: #d1e4ee; --band: #006a9e; }
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); font: 14px/1.4 "Segoe UI", system-ui, sans-serif; }
 a { color: var(--accent); text-decoration: none; }
@@ -45,7 +61,10 @@ textarea { width: 100%; padding: 6px; font-family: Consolas, monospace; font-siz
 .mono { font-family: Consolas, monospace; }
 
 header#top { display: flex; align-items: center; gap: 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
-.brand { font-weight: 700; color: var(--text); font-size: 16px; }
+.brand { font-weight: 700; color: var(--text); font-size: 16px; display: inline-flex; align-items: center; gap: 8px; }
+.brand img { display: block; border-radius: 5px; }
+.oblogo { display: flex; align-items: center; gap: 14px; }
+.oblogo img { flex: none; border-radius: 12px; }
 #crumb { color: var(--dim); }
 #crumb a { text-decoration: underline; text-underline-offset: 2px; }
 main { padding: 16px; }
@@ -498,3 +517,16 @@ label.srow.pick input { width: 18px; height: 18px; margin: 0; }
 .seclist label { display: flex; gap: 6px; align-items: baseline; }
 .secform { height: 20px; margin-top: -6px; }
 .startpart { margin-left: 12px; }
+
+/* color themes: brand touches, and text on the primary color */
+header#top { box-shadow: inset 0 3px 0 var(--band); }
+.hero { border-color: var(--brand); }
+button.primary, a.btn.primary, .seg button.on, .mixer button.on, .fchip.on, .fchip.on span { color: var(--on-primary); }
+.stepper li.on::before { color: var(--on-primary); }
+.palettes { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 10px; }
+.palettes button { display: inline-flex; align-items: center; gap: 8px; padding: 5px 10px; min-height: 34px; }
+.palettes button.on { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); font-weight: 600; }
+.palettes .chips { display: inline-flex; }
+.palettes .chips i { width: 12px; height: 18px; display: block; border: 1px solid rgba(128,128,128,.45); }
+.palettes .chips i + i { margin-left: -1px; }
+.palettes .chips i:first-child { border-radius: 3px 0 0 3px; } .palettes .chips i:last-child { border-radius: 0 3px 3px 0; }

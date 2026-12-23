@@ -2,6 +2,20 @@
 
 What changed in each version of Pocket Encore. The newest version is first.
 
+## Unreleased
+
+### Color themes
+- **Settings → Look → Colors**: five color themes, each in light and dark: **Encore** (the new default, navy and blue
+  with a red brand band), **Classic** (the colors until now), **Stage**, **Denim** and **Highway**. The choice is
+  remembered and applied before the first paint.
+- Primary buttons stand out more in every theme except Classic, and their text keeps 4.5:1 contrast.
+- The chart editor, the highway and the lane colors keep their colors in every theme.
+
+### New icon
+- Pocket Encore has its own icon: the note highway seen head-on, with a red, a yellow and a green gem in their lanes.
+  It shows next to the name in the top bar, on the first-time setup, in the window, the installer and the shortcuts
+  (`pocketencore.ico` and `pocketencore.svg` replace `rbu.ico`).
+
 ## 0.8.0 Beta (2026-12-23)
 
 Charts made by the authoring rules of the Rock Band Network guides, songs that start on the part that plays first,

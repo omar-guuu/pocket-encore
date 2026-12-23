@@ -38,8 +38,8 @@ Compression=lzma
 SolidCompression=yes
 WizardStyle=modern
 UninstallDisplayName={#MyAppName}
-SetupIconFile=..\pocketencore\public\rbu.ico
-UninstallDisplayIcon={app}\pocketencore\public\rbu.ico
+SetupIconFile=..\pocketencore\public\pocketencore.ico
+UninstallDisplayIcon={app}\pocketencore\public\pocketencore.ico
 
 [Languages]
 Name: "english"; MessagesFile: "compiler:Default.isl"
@@ -71,9 +71,9 @@ Name: "{app}\songs"
 Name: "{app}\out"
 
 [Icons]
-Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\pocketencore\public\rbu.ico"
+Name: "{group}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\pocketencore\public\pocketencore.ico"
 Name: "{group}\{#MyAppName} guide"; Filename: "{app}\docs\RBU_CUSTOM_SONGS.md"
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\pocketencore\public\rbu.ico"; Tasks: desktopicon
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\pocketencore\public\pocketencore.ico"; Tasks: desktopicon
 
 [Run]
 ; --reconnect: a window that was already open (before an upgrade) reconnects instead of a second one opening
