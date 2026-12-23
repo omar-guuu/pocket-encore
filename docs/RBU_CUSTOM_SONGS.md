@@ -160,6 +160,7 @@ Our scripts (`rbu-tools\scripts`), in pipeline order:
 | chart | `chartbench.py` | chart builders on the official songs' stems, scored against the official Expert charts (below, "Chart builders") |
 | chart | `reduce.py` | Hard/Medium/Easy from Expert, like the official charts |
 | chart | `chartimport.py` | REAPER/RB MIDI → 480 ticks per beat, PART KEYS → vocals |
+| chart | `partsplice.py` | one part of a chart MIDI put into another, by time ("Rebuild one part", `mksong --part`) |
 | chart | `beatmatch.js` | `.rbu` + donor → `BEATMATCH.STR.EDAT` (song end, music stop, ATM hash, solos); `verify` |
 | chart | `countin.py` | optional drumstick count-in before the music (re-encodes the backing track) |
 | chart | `fxchart.js` | screen effects / raw script calls at chosen times |
@@ -525,11 +526,31 @@ What it does:
   + TEXT (e.g. JB006819 on 2026-11-07; see §2).
   A database folder without a chart works (confirmed in game 2026-11-07: Push It listed and played from ZZCUSTOMDB).
 - Re-run from a later stage with `--from chart` or `--from db` (earlier outputs stay in `songs\Z<NAME>\build\`).
+- **One part only** (`--part drums|guitar|bass|vocals`; Pocket Encore: **Rebuild one part** under "Notes chart" on
+  the song's Audio tab, since 2026-12-18): that part is charted again with its chart builder and the other parts stay
+  exactly as they were.
+  - Automatic chart: the new part goes into the last build's chart (`build\chart\<NAME>.mid`). Which builder made each
+    part is kept in `build\chart\builders.json`; when Settings has another builder for a part, Pocket Encore shows the
+    song as "changed since build". When the audio tracks changed, Pocket Encore charts every part again instead (the
+    kept parts would no longer fit the audio).
+  - Edited chart (`"chart"`): the new part replaces that part in the edited file when the build succeeds; the chart
+    before it is kept as `chart.mid.bak`. The other parts keep their edits.
+  - The part is moved by time, not by tick (`partsplice.py`), since an edited chart has the built chart's tempo map
+    (The Kill and Beautifully: same gems within 0.6 ms).
+  - Fast: the last build's transcription is reused (`build\chart\stems.key.json`, `vocal_notes.key.json`) when it
+    was made from the same audio and, for the part being rebuilt, by the same transcriber. A rebuild takes 3-4 s plus
+    the chart and database steps (16 s when the stems have to be transcribed again).
+  - Same notes as before (since 2026-12-22): `partsplice.py` reports whether the part's events changed. When they
+    didn't, the log says "<part>: nothing changed" and why (the part was already made with that builder, another
+    builder gave the same notes, or the edited chart already has them), an edited chart is left as it is (no `.bak`),
+    and when the song's files also match the last build's (same build id) the log ends with "nothing new to install"
+    instead of the copy hint. Pocket Encore shows the result under Rebuild one part, with the reason.
+    Example: Roman Holiday's bass rebuilt with Planned, the builder that had made it on 2026-12-18.
 
 ### Chart builders (since 2026-12-16)
 
 How each part is charted lives in one module per part in `scripts\charters\`, named `<part>_<name>.py`
-(`drums_standard.py`, `guitar_standard.py`, `bass_standard.py`, `vocals_standard.py`, `vocals_classic.py`).
+(`drums_standard.py`, `guitar_standard.py`, `bass_standard.py`, `vocals_standard.py`, `vocals_classic.py`, `bass_planned.py`).
 Pocket Encore's **Settings → Chart builders** picks one per part (saved in `settings.json` as
 `"charters": { "vocals": "classic" }`; a part not listed uses `standard`), and mksong passes the choice to
 `stemchart.py`, `charters\transcribe_vocals.py` and `autochart.py` as `--charters drums=standard,...`.
@@ -539,6 +560,14 @@ Pocket Encore's **Settings → Chart builders** picks one per part (saved in `se
 | Drums | Standard | `drumhits.py` hits; kick and snare always, cymbals on accents, fills and rolls, genre style (`drumstyle.py`) |
 | Guitar | Standard | `stemchart.pitched_notes` (power chords); lanes follow the melody, chord and held shares by genre (`guitarstyle.py`) |
 | Bass | Standard | `stemchart.pitched_notes` with the gap fill; lanes follow the melody, held and jumps by genre (`bassstyle.py`) |
+| Drums | Repeats | the standard drums; bars with the same sounds in the same 16ths get the chart of their most typical pass (`charters\repeats.py`) |
+| Guitar | Repeats | the standard guitar; bars with the same rhythm and the same note at each place get the chart of their most typical pass |
+| Bass | Planned | the standard bass with its lanes planned over each phrase (`charters\moves.py`): a run up or down never turns back at the edge of the highway |
+| Bass | Repeats | the Planned bass; a bass line that comes back gets the chart of its most typical pass, as for the guitar |
+| Drums | Rules | the Repeats drums, no two gems closer than a 16th (the one on the stronger beat stays) |
+| Guitar | Rules | the authoring rules (`charters\rules.py`): Repeats + lanes planned to follow the melody + a bar moved a lane where that keeps the motion + noisy bars as steady 16ths (keeping the lanes) + a note held when its tail (a 16th before the next gem) is longer than a 16th + no two gems closer than a 16th |
+| Bass | Rules | Repeats (on Planned) + a bar moved a lane where that keeps the motion + a note held when its tail (a 16th before the next gem) is longer than a 16th + no two gems closer than a 16th |
+| Vocals | Rules | the standard vocals, a syllable held when its tail is longer than a 16th (tails still end 300 ms before the next gem) |
 | Vocals | Standard | `vocalchart.py` (legato syllables), each syllable where it is sung, held share by genre (`vocalstyle.py`) |
 | Vocals | Classic | `vocalchart.js` (level rises only), syllables snapped to 16ths, the usual held rule: the charts of 0.6 |
 
@@ -671,6 +700,7 @@ overdrive or solo-edge gems); Handlebars exported and imported back: all 3945 ge
 | Gem +0xA = ms length + 94 | mid2rbu writes the tick length (a shorter window); the +94 version plays fine (Push It, 2026-11-07) |
 | Plain-MIDI alignment: kick and snare only, and check the ending | Hi-hats make whole-bar shifts look equal (Push It: 2 bars off) |
 | Chart root +0x324 = CRC-32 of the first 0x400 bytes of the .ATM | Wrong value → "Memory Stick removed" at song start |
+| Chart root +0x29c = the part the song starts on (0 drums, 1 bass, 2 guitar, 3 vocals; same on all 4 sections): `beatmatch.js build --start-part`, from song.json `"startPart"` (chart editor: **Starts on**), automatic = the part that plays first, guitar on a tie (FINDINGS §55) | Donor's 2 kept before 2026-12-23 → every custom started on guitar |
 | JB record +0xF8 = exact .ATM size | Song missing from the list (same check as a missing folder) |
 | JB file exactly 0x1D580 bytes, TEXT files next to it, number above 571 | Database ignored, customs missing |
 | One song database counts: the highest JB number in any MUSIC folder, with the TEXT folder next to it. Never copy someone else's ZZCUSTOMDB over yours | Their JB lists only their songs (yours are hidden), and next to your TEXT its title ids point at your songs' names: their song shows under one of your titles (FINDINGS §35) |
@@ -854,6 +884,10 @@ when every track has passed its end (the lanes hide).
 
 ## 9. Open questions / next steps
 
+- TODO (2026-12-23, user): **undo a chart build**: a way to go back to a song's chart as it was before its last
+  build (one version back), for the chart only; the audio stays as it is. Today only an edited chart keeps one step
+  (`chart.mid.bak`, written by Rebuild one part), and each part rebuilt overwrites it; an automatic chart keeps no
+  earlier version (`build\chart\<NAME>.mid` is replaced).
 - Done (2026-12-16): **modular chart builders** (`scripts\charters\`, see "Chart builders" in §3), one module per
   instrument, chosen in Settings → Chart builders. Standard = the 0.7.0 logic (same charts, byte for byte, on the 22
   official songs); vocals also has Classic (vocalchart.js, before 0.7.0). Next: try new modules side by side.
@@ -867,11 +901,20 @@ when every track has passed its end (the lanes hide).
   clearly worse) → build the user's songs with it and install them → the user plays them and decides: keep as an
   option, drop, or fold into Standard (to decide when the first one wins).
   0. Done (2026-12-18): `chartbench.py` with the layout-free measures.
-  1. Guitar, then bass: **moves** (replaces only `chart`). Learn how official charts turn melody steps into lane
-     moves (our transcribed pitches next to the official gems), tuned on half the songs and checked on the other
-     half. Guitar first: its moves are barely above chance.
-  2. **Repeated sections charted the same** (all parts): find the sections that come back (choruses) and give them one
-     chart, from the cleanest pass, as the official charts do. A shared helper the builders can use.
+  1. Done for bass (2026-12-18), playtested and kept (2026-12-23, in 0.7.2): **Bass: Planned** (moves .487 -> .524,
+     style the same; FINDINGS §52). Whether it replaces Standard is still open. Lanes learned from the official charts made the charts stay on one lane (dropped); guitar
+     gained nothing (our guitar pitch moves agree with the official moves only .425 of the time, chance .342), so
+     the guitar's lanes wait for a better guitar transcription (see "Later, maybe").
+  2. Done (2026-12-23), waiting for the user's playtest: **Repeats** builders for drums, guitar and bass
+     (`charters\repeats.py`; FINDINGS §53). Bars whose notes repeat get the chart of their most typical pass. Bars
+     with a twin: drums .23 -> .65 (official .66), bass .06 -> .35 (.76), guitar .01 -> .13 (.66); bass moves .524 ->
+     .530, timing about the same (drums .903 -> .897). Vocals left out: only 10 % of official vocal bars repeat.
+     Guitar repeats stay low because its transcription is too noisy to see the same riff twice.
+  Authoring rules (2026-12-23, the user's `work\Rules\General Rules.md`, from the RBN guides adapted to 4 lanes):
+     **Rules** builders for guitar, bass and vocals (FINDINGS §54), waiting for the user's playtest. Motion (the chart
+     follows the melody's ups and downs, before consistency; chords by their middle), sustains (held when the tail, ending the
+     standard 16th before the next gem, is longer than a 16th; no overlap; unheld gems a 64th), noisy guitars
+     (a cloud of sound as a stream of 16ths) and repetition (Repeats).
   3. Vocals: **more syllables** (split long syllables where the pitch moves; official density 1.75 gems/s, ours 1.44)
      and two-note gems in the genres that use them (Classic Rock, Grunge, Nu-Metal: 12-21 %).
   4. Drums: **groove** (each section's bar pattern kept steady) and **a layout per song** (which lane the kick, snare,

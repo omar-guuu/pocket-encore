@@ -143,9 +143,24 @@ function inputsHash(folder) {
 // an edited or imported chart, nor a Rock Band-format MIDI (taken as it is; midiinfo.py: all four PART tracks).
 function chartedAutomatically(dir, S) {
   if (S.chart || S.imported) return false;
-  if (!S.midi) return true;
+  return !rockBandMidi(dir, S);
+}
+const rockBandMidi = (dir, S) => {
+  if (!S.midi) return false;
   try { const b = fs.readFileSync(path.resolve(dir, S.midi)).toString("latin1").toUpperCase();
-    return !["PART DRUMS", "PART BASS", "PART GUITAR", "PART VOCALS"].every(n => b.includes(n)); } catch { return true; }
+    return ["PART DRUMS", "PART BASS", "PART GUITAR", "PART VOCALS"].every(n => b.includes(n)); } catch { return false; }
+};
+// "Rebuild one part" (mksong.js --part): an automatic chart, or an edited one with an automatic chart to take a part
+// from (its stems, or a plain MIDI)
+const canRebuildPart = (dir, S) => !S.imported && !rockBandMidi(dir, S) && (!S.chart || !!S.midi || !!(S.stems && S.stems.drums));
+const CHART_PARTS = ["drums", "guitar", "bass", "vocals"];
+// The parts of an automatic chart whose chart builder (build/chart/builders.json, written by mksong.js) isn't the one
+// Settings has now: a one-part rebuild leaves the other parts as they were made
+function staleBuilders(dir, S) {
+  if (!chartedAutomatically(dir, S)) return [];
+  let made; try { made = JSON.parse(fs.readFileSync(path.join(dir, "build", "chart", "builders.json"), "utf8")); } catch { return []; }
+  const now = settings.load().charters || {};
+  return CHART_PARTS.filter(p => (made[p] || "standard") !== (now[p] || "standard"));
 }
 
 // ---------- built chart: gem counts and star thresholds per difficulty ----------
@@ -236,7 +251,7 @@ function summary(folder) {
   try { stored = JSON.parse(fs.readFileSync(path.join(B, "inputs.json"), "utf8")).hash; } catch { }
   let status = "not built";
   if (built) {
-    if (stored) status = stored === inputsHash(folder) ? "built" : "changed since build";
+    if (stored) status = stored === inputsHash(folder) && !staleBuilders(dir, S).length ? "built" : "changed since build";
     else status = mtime(path.join(dir, "song.json")) > built ? "changed since build" : "built";
   }
   return {
@@ -265,6 +280,7 @@ function details(folder) {
   s.effects = loadEffects(folder, S);
   s.reaper = fs.existsSync(path.join(REAPER, folder, `${folder}_auto.mid`));
   s.buildLog = fs.existsSync(path.join(dir, "build", "build.log"));
+  s.partRebuild = canRebuildPart(dir, S);
   return s;
 }
 function loadEffects(folder, S) {
@@ -425,12 +441,17 @@ function checkSetup() {
   const setup = settings.check();
   if (!setup.ok) throw httpError(400, "setup incomplete: " + Object.entries(setup.checks).filter(([, c]) => !c.ok).map(([k]) => k).join(", ") + " (see Setup)");
 }
-function songBuildStep(folder, from = "audio") {
-  const hash = inputsHash(folder), B = path.join(songDir(folder), "build");
+function songBuildStep(folder, from = "audio", part = null) {
+  let hash = inputsHash(folder);
+  const B = path.join(songDir(folder), "build");
   // the audio inputs the built audio came from: new on an audio build, carried over on a chart build (the audio wasn't redone)
   const audioHash = from === "audio" ? audioInputsHash(folder) : (readInputs(folder) || {}).audioHash;
-  return { args: [path.join(SCRIPTS, "mksong.js"), path.join(songDir(folder), "song.json"), "--from", from],
-    onDone: code => { if (code === 0) { fs.mkdirSync(B, { recursive: true }); fs.writeFileSync(path.join(B, "inputs.json"), JSON.stringify({ hash, audioHash, from, at: new Date().toISOString() })); } } };
+  return { args: [path.join(SCRIPTS, "mksong.js"), path.join(songDir(folder), "song.json"), "--from", from, ...(part ? ["--part", part] : [])],
+    onDone: code => {
+      if (code !== 0) return;
+      if (part) hash = inputsHash(folder);  // an edited chart got the new part during the build
+      fs.mkdirSync(B, { recursive: true }); fs.writeFileSync(path.join(B, "inputs.json"), JSON.stringify({ hash, audioHash, from, ...(part ? { part } : {}), at: new Date().toISOString() }));
+    } };
 }
 const readInputs = folder => { try { return JSON.parse(fs.readFileSync(path.join(songDir(folder), "build", "inputs.json"), "utf8")); } catch { return null; } };
 // Rebuild song: the audio stages only when something they read changed (or nothing says what the audio was built from)
@@ -439,13 +460,22 @@ function autoStage(folder) {
   if (S.imported || !fs.existsSync(path.join(songDir(folder), "build", "audio.json")) || !I || !I.audioHash) return "audio";
   return I.audioHash === audioInputsHash(folder) ? "chart" : "audio";
 }
-function startBuild(folder, from) {
+function startBuild(folder, from, part = null) {
   if (!["audio", "chart", "db", "auto"].includes(from)) throw httpError(400, "bad stage");
-  readSong(folder);
+  const S = readSong(folder), dir = songDir(folder);
+  if (part) {
+    if (!CHART_PARTS.includes(part)) throw httpError(400, "bad part");
+    if (!canRebuildPart(dir, S)) throw httpError(400, "this song's notes aren't made automatically, so one part can't be rebuilt");
+    if (from === "db") throw httpError(400, "bad stage");
+  }
   if (from === "auto") from = autoStage(folder);
+  // an automatic chart whose audio tracks changed: every part is charted again (the kept parts wouldn't fit the new audio)
+  const whole = part && !S.chart && from === "audio";
+  if (whole) part = null;
   checkSetup();
-  const step = songBuildStep(folder, from);
-  step.label = `# ${new Date().toISOString()} mksong ${folder} --from ${from}`;
+  const step = songBuildStep(folder, from, part);
+  step.label = `# ${new Date().toISOString()} mksong ${folder} --from ${from}${part ? ` --part ${part}` : ""}` +
+    (whole ? " (the audio tracks changed since the last build: every part is charted again)" : "");
   return runJob(folder, from, [step], path.join(songDir(folder), "build", "build.log"));
 }
 
@@ -987,6 +1017,14 @@ async function route(req, res) {
   if (what === "attacks" && M === "GET") return json(res, await songAttacks(folder));
   if (what === "sections" && M === "GET") return json(res, { saved: savedSections(folder) });
   if (what === "sections" && M === "PUT") return json(res, { ok: true, sections: saveSections(folder, (await body(req)).sections) });
+  if (what === "startpart" && M === "PUT") {  // the part the song starts on in game (song.json "startPart"; auto = left out)
+    const { startPart } = await body(req);
+    if (!["auto", "drums", "bass", "guitar", "vocals"].includes(startPart)) throw httpError(400, "startPart must be auto, drums, bass, guitar or vocals");
+    const S = readSong(folder);
+    if (startPart === "auto") delete S.startPart; else S.startPart = startPart;
+    writeSong(folder, S);
+    return json(res, { ok: true });
+  }
   if (what === "sections" && M === "POST") return json(res, await suggestSections(folder, (await body(req)).downs));
   if (what === "audio" && M === "GET") {
     const f = audioFile(folder, extra);
@@ -995,7 +1033,7 @@ async function route(req, res) {
     return fs.createReadStream(f).pipe(res);
   }
   if (what === "build" && M === "POST") {
-    const b = startBuild(folder, u.searchParams.get("from") || "audio");
+    const b = startBuild(folder, u.searchParams.get("from") || "audio", u.searchParams.get("part") || null);
     return json(res, { started: b.started, from: b.from });
   }
   if (what === "build" && M === "GET") {  // server-sent events: the running (or last) build's output
@@ -1084,6 +1122,27 @@ async function route(req, res) {
 
 // "running" note for the installer (process id and port), removed when Pocket Encore stops
 const RUNNING = path.join(__dirname, ".running");
+// Writes the note, unless another copy that is still running owns it: a second copy on another port (a test server,
+// or a copy started with --port) leaves the first copy's note alone, so the installer can still close that copy, and
+// the note never ends up naming a copy that was stopped without a clean exit.
+async function claimRunning() {
+  let other = null;
+  try { other = JSON.parse(fs.readFileSync(RUNNING, "utf8")); } catch { }
+  if (other && other.pid !== process.pid && other.port !== PORT && Number.isInteger(other.pid) && Number.isInteger(other.port)) {
+    let alive = false;
+    try { process.kill(other.pid, 0); alive = true; } catch (e) { alive = e.code === "EPERM"; }
+    if (alive) {
+      try {
+        const r = await fetch(`http://127.0.0.1:${other.port}/api/meta`, { signal: AbortSignal.timeout(1500) });
+        if (r.ok && (await r.json()).genres) {
+          console.log(`  another Pocket Encore is running (port ${other.port}); the installer keeps closing that one, not this copy`);
+          return;
+        }
+      } catch { }
+    }
+  }
+  try { fs.writeFileSync(RUNNING, JSON.stringify({ pid: process.pid, port: PORT })); } catch { }
+}
 let pinged = false;
 const updater = createUpdater({ tools: TOOLS, version: VERSION, port: PORT, quit: () => process.exit(0) });
 process.on("exit", () => { try { if (JSON.parse(fs.readFileSync(RUNNING, "utf8")).pid === process.pid) fs.rmSync(RUNNING, { force: true }); } catch { } });
@@ -1119,7 +1178,7 @@ server.listen(PORT, "127.0.0.1", () => {
     const db = dbState(c.mode);
     if (db.stale) console.log(`  the song database was built for "${db.was}"; build any song to update it`);
   } catch (e) { console.log("  game check failed: " + e.message); }
-  try { fs.writeFileSync(RUNNING, JSON.stringify({ pid: process.pid, port: PORT })); } catch { }
+  claimRunning();
   // --reconnect (started by the installer): a window that was already open reconnects by itself within a few seconds;
   // open a new one only if none did
   if (process.argv.includes("--open")) {

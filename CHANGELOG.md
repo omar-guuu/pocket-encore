@@ -16,6 +16,49 @@ What changed in each version of Pocket Encore. The newest version is first.
   It shows next to the name in the top bar, on the first-time setup, in the window, the installer and the shortcuts
   (`pocketencore.ico` and `pocketencore.svg` replace `rbu.ico`).
 
+## 0.8.0 Beta (2026-12-23)
+
+Charts made by the authoring rules of the Rock Band Network guides, songs that start on the part that plays first,
+rebuilding one part of a song in seconds, and louder songs.
+
+### Chart builders
+- **Settings → Chart builders**: pick how each part (drums, guitar, bass, vocals) is charted when a song is made from
+  its audio tracks or a plain MIDI. **Rules** (below) is the default; **Standard** makes the same charts as 0.7.0.
+  Songs whose builder changed show "changed since build", so songs made with 0.7 can be rebuilt with Rules.
+- **Classic vocals**: the 0.6 vocal charts (syllables on a 16th-note grid).
+- **Planned bass**: the Standard bass, with each phrase planned ahead so a run up or down never has to turn back at
+  the edge of the highway. Closer to the official bass charts on 20 of 22 songs.
+- **Repeats** (drums, guitar, bass): a groove, riff or bass line that comes back gets the same gems every time, as the
+  official charts do.
+- **Rules** (all parts): the authoring rules of the Rock Band Network guides, adapted to Unplugged: lanes follow the
+  melody's ups and downs, a note is held when it rings longer than a 16th past its gap, held notes end a 16th before
+  the next gem, and no two gems are closer than a 16th.
+
+### Rebuild one part
+- On a song's **Audio** tab, under **Notes chart**: new notes for one part (Drums, Guitar, Bass or Vocals) from its
+  chart builder, in a few seconds. The other three parts stay exactly as they were.
+- Works on charts you edited too: it asks first, puts the new part into your chart, keeps your other parts' edits,
+  and saves the chart as it was as `chart.mid.bak`.
+- Says when nothing changed, and why (for example, the part was already made with that builder), so you know there
+  is nothing to install.
+
+### Loudness
+- Songs that don't set their own loudness are made as loud as they can go without distorting, never quieter than
+  -14 LUFS (the official songs' level).
+
+### Starting part
+- Songs start on the part that plays first, as the official songs do (drums for a drum intro, vocals for a sung one),
+  instead of always on guitar. The chart editor's **Starts on** picks another part.
+
+### Pages
+- Every page fills the window: no more empty space on the right of a maximized window. Song cards stretch to fill
+  their row; Help text keeps a readable line length.
+
+### Fixed
+- Bass and guitar notes could land outside the part's range (and some songs failed to build).
+- A second Pocket Encore started on another port no longer takes over the note the installer uses to close the
+  running app, so an update can always close it.
+
 ## 0.7.0 Beta (2026-12-16)
 
 Better automatic charts: songs made from the stems follow the song's tempo and time signature, and each part is

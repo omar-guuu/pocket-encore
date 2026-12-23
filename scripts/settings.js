@@ -7,7 +7,7 @@
 //   "at3tool": "C:/.../at3tool.exe",                                   Sony ATRAC3 encoder
 //   "mid2rbu": "C:/.../mid2rbu/mid2rbu.py",                            github.com/maodus/mid2rbu
 //   "charters": { "vocals": "classic" }                                the chart builder of each part (scripts/charters/;
-// }                                                                    a part not listed: "standard")
+// }                                                                    a part not listed: "rules")
 // Missing keys fall back to what is detected (PPSSPP memory stick, the usual Python install, the tool's own folder).
 "use strict";
 const fs = require("fs");
@@ -37,13 +37,20 @@ function charterModules() {
   }
   return out;
 }
-// The chosen builder of each part; unknown names fall back to "standard"
+// The builder a part uses when Settings doesn't name one (since 0.8.0: the authoring rules, which the user found better
+// on every part; FINDINGS §54). The scripts' own default (charters/__init__.py DEFAULT) stays "standard": it is the
+// module every builder takes missing functions from, and what chartbench.py compares against.
+const DEFAULT_CHARTER = "rules";
+// The chosen builder of each part; a part not chosen, or an unknown name, gets DEFAULT_CHARTER (else "standard")
 function chartersOf(c) {
   const mods = charterModules(), out = {};
-  for (const p of PARTS) out[p] = c && typeof c[p] === "string" && mods[p].some(m => m.id === c[p]) ? c[p] : "standard";
+  for (const p of PARTS) {
+    const has = id => mods[p].some(m => m.id === id);
+    out[p] = c && typeof c[p] === "string" && has(c[p]) ? c[p] : has(DEFAULT_CHARTER) ? DEFAULT_CHARTER : "standard";
+  }
   return out;
 }
-// "drums=standard,..." for --charters, or "" when every part uses its standard builder
+// "drums=rules,..." for --charters, or "" when every part uses its standard builder (the scripts' default)
 const chartersArg = c => PARTS.some(p => c[p] !== "standard") ? PARTS.map(p => `${p}=${c[p]}`).join(",") : "";
 
 function findPython() {
@@ -82,7 +89,7 @@ function save(s) {
   const out = {};
   for (const k of KEYS) if (typeof s[k] === "string" && s[k].trim()) out[k] = s[k].trim();
   const c = chartersOf(s.charters || load().charters);
-  if (PARTS.some(p => c[p] !== "standard")) out.charters = c;
+  out.charters = c;  // always written: a part left out would get DEFAULT_CHARTER
   fs.writeFileSync(FILE, JSON.stringify(out, null, 2) + "\n");
   detected = null;
   return load();

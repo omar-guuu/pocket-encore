@@ -2,6 +2,7 @@
 // One-command custom song builder for Rock Band Unplugged (ULUS10418).
 //
 //   node mksong.js <songs/ZNAME/song.json> [--music <MUSIC dir>] [--out <dir>] [--from audio|chart|db] [--db-only] [--jb <n>]
+//                  [--part drums|guitar|bass|vocals]
 //
 // Runs the whole pipeline (see RBU_CUSTOM_SONGS.md):
 //   audio : prepwav (gain, 44.1 kHz mono 16-bit) -> pad all stems to one length + silent tail -> at3tool -> atmtool
@@ -9,6 +10,9 @@
 //   chart : MIDI -> (autochart, if it is not already a Rock Band chart) -> mid2rbu -> beatmatch build --atm
 //   db    : mkjukebox with EVERY songs/*/song.json -> JB<days since 2008-03-07> + TEXT in their own folder (ZZCUSTOMDB)
 // Output: <out>/<FOLDER>/ (the song) and <out>/ZZCUSTOMDB/ (the shared song database). Copy both into MUSIC.
+// --part: only that part is charted again, with its chart builder; the other parts stay as the last build made them,
+// or as edited ("chart": the new part is written into that file, the old one kept as <name>.bak). Reuses the last
+// build's transcription of the stems when the tracks and the transcribers are the same, so it takes seconds.
 // Work files: <song dir>/build/. --from skips the earlier stages (their outputs must exist).
 //
 // song.json (paths relative to the json file):
@@ -26,6 +30,8 @@
 //   "gain": null,                  manual dB for every stem instead (turns the loudness stage off)
 //   "tail": 6,                     seconds of silence after the longest stem (default 6)
 //   "starsScale": 1,               star thresholds x this (> 1 harder, < 1 easier); default from the chart (beatmatch.js)
+//   "startPart": "auto",           the part the song starts on in game: drums, bass, guitar, vocals; auto = the part that
+//                                  plays first (guitar on a tie), as the official charts do (FINDINGS §55)
 //   "countIn": false,              true = 4 drumstick clicks on the beats before the music starts (lead-in >= 4.5 s)
 //   "leadIn": null,                seconds of silence before the stems; default: enough that nothing sounds before 3 s
 //                                  (official songs' first notes come after ~3 s); 0 = none. song.json times stay in
@@ -305,21 +311,54 @@ function midiInfo(midi, extra = []) {
   return JSON.parse(line.slice(9));
 }
 
-function stageChart(S, B, music) {
-  console.log("\n[chart]");
-  const C = path.join(B, "chart"); fs.mkdirSync(C, { recursive: true });
-  const { audioSeconds, lead = 0 } = JSON.parse(fs.readFileSync(path.join(B, "audio.json"), "utf8"));
-  const sh = t => +(Number(t) + lead).toFixed(4);  // song.json times (original audio) -> built audio
-  const base = S.folder.replace(/^Z/, "");
-  const rbMid = path.join(C, base + ".mid");
-  let pitched = S.pitchedVocals, literal = false, auto = false;
-  if (S.chart) {
-    // A chart edited in REAPER (Rock Band-format MIDI, e.g. reaper\<FOLDER>\<FOLDER>_auto.mid saved under a new
-    // name): taken literally, no automatic charting and no mid2rbu clean-up.
-    py(path.join(SCRIPTS, "chartimport.py"), [path.resolve(S._dir, S.chart), rbMid], { tail: 2 });
-    if (pitched == null) pitched = false;
-    literal = true;
-  } else {
+// The chosen chart builder of a part (Settings → Chart builders), and the file of the one that transcribes its stem
+// (a builder without its own transcribe() uses the standard one; charters/__init__.py)
+const builderOf = part => (SETTINGS.charters || {})[part] || "standard";
+function transcriberFile(part) {
+  const dir = path.join(SCRIPTS, "charters"), f = path.join(dir, `${part}_${builderOf(part)}.py`);
+  if (builderOf(part) !== "standard" && fs.existsSync(f) && /^def transcribe\b/m.test(fs.readFileSync(f, "utf8"))) return f;
+  return path.join(dir, `${part}_standard.py`);
+}
+const readJson = f => { try { return JSON.parse(fs.readFileSync(f, "utf8")); } catch { return null; } };
+// What a transcription was made from: the audio files and the scripts around them (audio), and the transcriber of
+// each part (parts)
+function transcriptionKey(files, parts, scripts, extra) {
+  const hash = (fl, x) => { const h = require("crypto").createHash("sha1");
+    for (const f of fl) { h.update(f + "\0"); try { h.update(fs.readFileSync(f)); } catch { h.update("missing"); } }
+    h.update(JSON.stringify(x ?? null)); return h.digest("hex"); };
+  return { audio: hash([...files, ...scripts], extra), parts: Object.fromEntries(parts.map(p => [p, hash([transcriberFile(p)])])) };
+}
+// A one-part build (reuse = that part) takes the last build's transcription when it was made from the same audio and,
+// if it has that part, by the same transcriber: the other parts' notes aren't charted again anyway
+const reusable = (old, key, reuse) => !!(reuse && old && old.key && old.key.audio === key.audio &&
+  (!(reuse in key.parts) || old.key.parts[reuse] === key.parts[reuse]));
+// Puts one part of the chart <from> into the chart <into> (partsplice.py), written to <out>
+const builderName = n => n.charAt(0).toUpperCase() + n.slice(1);
+// had: what made the part before: a builder's name, "edited" (an edited chart) or null (not known: a build from
+// before builders.json). Returns partsplice.py's report; r.changed = false when the notes came out the same.
+// Pocket Encore's song page shows the "<part>: ..." line after a one-part rebuild, so it says what changed and why.
+function splicePart(into, from, out, part, had) {
+  let o;
+  try { o = py(path.join(SCRIPTS, "partsplice.py"), [into, from, out, "--part", part], { echo: false }); }
+  catch { throw new Error(`the ${part} could not be rebuilt (the line above says why); nothing was changed`); }
+  const r = JSON.parse(o.split(/\r?\n/).find(l => l.startsWith("PARTSPLICE ")).slice(11));
+  const now = builderName(builderOf(part));
+  if (r.changed) {
+    console.log(`  ${part}: new notes from the ${now} chart builder (Expert gems ${r.expert[0]} -> ${r.expert[1]}); the other parts stay as they were`);
+    return r;
+  }
+  const why = had === "edited" ? `because your edited chart's ${part} already has them`
+    : !had ? `so the last build's ${part} already had them`
+    : had === builderOf(part) ? `because this song's ${part} was already made with the ${now} builder`
+    : `because for this song the ${now} builder gives the same ${part} as the ${builderName(had)} builder did`;
+  console.log(`  ${part}: nothing changed: the ${now} chart builder made the same notes as before, ${why}`);
+  return r;
+}
+
+// The automatic chart of a song without a Rock Band chart (autochart.py with the chart builders), written to outMid:
+// from its stems (stemchart.py) or from a plain MIDI. A Rock Band-format MIDI is copied as it is ({ rbFormat: true }).
+// reuse: the part a one-part build charts again; the last build's transcription is reused when it fits (reusable).
+function autoChart(S, B, C, outMid, sh, reuse) {
   // No MIDI at all: transcribe the stems (stemchart.py) into a plain MIDI, then autochart it like any other.
   let stemInfo = null;
   if (!S.midi) {
@@ -332,9 +371,20 @@ function stageChart(S, B, music) {
     if (S.stems.fill) sargs.push("--fill", path.join(W, "fill.wav"));
     if (A0.bpm) sargs.push("--bpm", String(A0.bpm));
     if (CHARTERS) sargs.push("--charters", CHARTERS);
-    console.log("  no MIDI: charting from the stems (stemchart.py)");
-    const so = py(path.join(SCRIPTS, "stemchart.py"), sargs, { tail: 40 });
-    stemInfo = JSON.parse(so.split(/\r?\n/).find(l => l.startsWith("STEMCHART ")).slice(10));
+    // the notes heard in the stems, kept with what they were heard from (stems.key.json): a one-part build reuses them
+    // when the tracks and the transcribers are the same
+    const kf = path.join(C, "stems.key.json"), key = transcriptionKey(["drums", "bass", "guitar", "fill"].filter(k => S.stems[k])
+      .map(k => path.join(W, TRACKS[k] + ".wav")), ["drums", "guitar", "bass"], [path.join(SCRIPTS, "stemchart.py")], A0.bpm ?? null);
+    const old = readJson(kf);
+    if (reusable(old, key, reuse) && old.info && fs.existsSync(sm)) {
+      stemInfo = old.info;
+      console.log("  no MIDI: the notes heard in the stems are the last build's (same tracks, same transcription)");
+    } else {
+      console.log("  no MIDI: charting from the stems (stemchart.py)");
+      const so = py(path.join(SCRIPTS, "stemchart.py"), sargs, { tail: 40 });
+      stemInfo = JSON.parse(so.split(/\r?\n/).find(l => l.startsWith("STEMCHART ")).slice(10));
+      fs.writeFileSync(kf, JSON.stringify({ key, info: stemInfo }));
+    }
     const sigs = Object.entries(stemInfo.time_signatures || {}).map(([k, n]) => `${n} bars of ${k}`).join(", ");
     console.log(`  tempo and time signature: ${stemInfo.bpm} BPM (${stemInfo.bpm_range[0]}-${stemInfo.bpm_range[1]}, ${stemInfo.tempo_changes} tempo changes); ${sigs}` +
       (stemInfo.feel === "triplet" ? `; triplet feel: ${stemInfo.beat_bpm} beats per minute, each split in 3` : ""));
@@ -349,9 +399,10 @@ function stageChart(S, B, music) {
   for (const t of info.tracks) console.log(`    track ${t.index}: "${t.name}" ch ${t.channels.join(",") || "-"} notes ${t.notes}${t.range ? ` (${t.range[0]}-${t.range[1]})` : ""}`);
 
   if (info.rb_format) {
-    fs.copyFileSync(midi, rbMid);
-    if (pitched == null) pitched = true;
-  } else {
+    fs.copyFileSync(midi, outMid);
+    return { rbFormat: true };
+  }
+  {
     const A = S.autochart || {};
     let { offset, bpm } = A;
     if (offset != null && !stemInfo) offset = sh(offset);  // a hand-given offset is in the original audio's time
@@ -369,7 +420,7 @@ function stageChart(S, B, music) {
       if (offset < 0.5) throw new Error(`the MIDI starts at ${offset} s (autochart needs a lead-in of at least one beat); set autochart.offset by hand`);
     }
     const drumTrack = A.drums ?? info.drum_track;
-    const args = [path.join(SCRIPTS, "autochart.py"), midi, rbMid, "--offset", String(offset), "--bpm", String(bpm),
+    const args = [path.join(SCRIPTS, "autochart.py"), midi, outMid, "--offset", String(offset), "--bpm", String(bpm),
       "--name", S.title.toUpperCase()];
     if (S.genre) args.push("--genre", String(S.genre));  // drum chart style (drumstyle.py)
     for (const k of ["bass", "guitar", "vocals"]) if (A[k] != null) args.push(`--${k}`, String(A[k]));
@@ -391,16 +442,70 @@ function stageChart(S, B, music) {
       const vw = path.join(B, "wav", "vocals.wav"), vj = path.join(C, "vocal_notes.json");
       if (!S.stems || !S.stems.vocals) throw new Error("autochart.vocalsFromStem needs a vocals stem");
       // the vocals chart builder's transcription (standard: vocalchart.py, FINDINGS §49; classic: vocalchart.js)
-      py(path.join(SCRIPTS, "charters", "transcribe_vocals.py"), [vw, vj, ...(CHARTERS ? ["--charters", CHARTERS] : [])], { tail: 1 });
+      const kf = path.join(C, "vocal_notes.key.json"), tv = path.join(SCRIPTS, "charters", "transcribe_vocals.py");
+      const key = transcriptionKey([vw], ["vocals"], [tv], null), old = readJson(kf);
+      if (reusable(old, key, reuse) && fs.existsSync(vj)) console.log("  vocals: the syllables heard in the vocals track are the last build's");
+      else {
+        py(tv, [vw, vj, ...(CHARTERS ? ["--charters", CHARTERS] : [])], { tail: 1 });
+        fs.writeFileSync(kf, JSON.stringify({ key }));
+      }
       args.push("--vocal-events", vj);
     }
     for (const so of S.solos || []) args.push("--solo", `${so.part}:${sh(so.start)}:${sh(so.end)}`);
     const ao = run(PY, ["-I", ...args], { tail: 8 }).split(/\r?\n/).filter(Boolean);
     // drumstyle.py / guitarstyle.py / bassstyle.py / vocalstyle.py: printed early, so not in the tail
     for (const l of ao.filter(l => /^(drums|guitar|bass|vocals) style|^\w+: notes moved/.test(l))) if (!ao.slice(-8).includes(l)) console.log(`    ${l}`);
-    if (pitched == null) pitched = false;
-    auto = true;
   }
+  return { rbFormat: false };
+}
+
+function stageChart(S, B, music, part) {
+  console.log("\n[chart]");
+  const C = path.join(B, "chart"); fs.mkdirSync(C, { recursive: true });
+  const { audioSeconds, lead = 0 } = JSON.parse(fs.readFileSync(path.join(B, "audio.json"), "utf8"));
+  const sh = t => +(Number(t) + lead).toFixed(4);  // song.json times (original audio) -> built audio
+  const base = S.folder.replace(/^Z/, "");
+  const rbMid = path.join(C, base + ".mid");
+  let pitched = S.pitchedVocals, literal = false, auto = false;
+  if (S.chart) {
+    // A chart edited in REAPER or on the Chart tab (Rock Band-format MIDI, e.g. reaper\<FOLDER>\<FOLDER>_auto.mid saved
+    // under a new name): taken literally, no automatic charting and no mid2rbu clean-up.
+    let src = path.resolve(S._dir, S.chart);
+    if (part) {
+      // --part: that part charted again and put into the edited chart; the chart file itself gets it when the build
+      // succeeds (main), the other parts keep their edits
+      const fresh = path.join(C, "part_auto.mid"), out = path.join(C, "part_edited.mid");
+      console.log(`  rebuilding the ${part} only: the other parts keep your edits`);
+      if (autoChart(S, B, C, fresh, sh, part).rbFormat) throw new Error("this song's MIDI is a Rock Band chart: there is no automatic chart to take a part from");
+      if (splicePart(src, fresh, out, part, "edited").changed) { S._partChart = out; src = out; }
+      else S._partSame = true;  // the edited chart stays as it is (no .bak)
+    }
+    py(path.join(SCRIPTS, "chartimport.py"), [src, rbMid], { tail: 2 });
+    if (pitched == null) pitched = false;
+    literal = true;
+    fs.rmSync(path.join(C, "builders.json"), { force: true });  // this build's chart isn't an automatic one
+  } else {
+    // which chart builder made each part (Pocket Encore says "changed since build" when Settings now has another one)
+    const bf = path.join(C, "builders.json");
+    let had = readJson(bf), assumed = false;
+    // built before builders.json existed: an automatic chart (the song's stamp says so) made with today's builders
+    if (!had && part && ["stems", "midi"].includes((readJson(path.join(S._outRoot, S.folder, "PESONG.JSON")) || {}).chart)) {
+      had = Object.fromEntries(["drums", "guitar", "bass", "vocals"].map(p => [p, builderOf(p)])); assumed = true;
+    }
+    if (part && !(had && fs.existsSync(rbMid))) { console.log("  no earlier automatic chart of this song: every part is charted"); part = null; }
+    if (part) console.log(`  rebuilding the ${part} only: the other parts stay as the last build made them`);
+    const fresh = part ? path.join(C, "part_auto.mid") : rbMid;
+    if (autoChart(S, B, C, fresh, sh, part).rbFormat) {
+      if (part) throw new Error("this song's MIDI is a Rock Band chart: there is no automatic chart to rebuild a part of");
+      if (pitched == null) pitched = true;
+      fs.rmSync(bf, { force: true });
+    } else {
+      if (part && !splicePart(rbMid, fresh, rbMid, part, assumed ? null : had[part]).changed) S._partSame = true;
+      if (pitched == null) pitched = false;
+      auto = true;
+      const made = Object.fromEntries(["drums", "guitar", "bass", "vocals"].map(p => [p, builderOf(p)]));
+      fs.writeFileSync(bf, JSON.stringify(part ? { ...had, [part]: builderOf(part) } : made));
+    }
   }
 
   // "countIn": true = 4 drumstick clicks on the beats before the music, mixed into the backing (fill) track, which
@@ -467,6 +572,10 @@ function stageChart(S, B, music) {
     "--atm", path.join(B, `${S.folder}.ATM`)];
   if (S.dropSolos === true) args.push("--drop-solos");
   if (S.starsScale != null) args.push("--stars-scale", String(S.starsScale));
+  // "startPart": the part the song starts on in game (drums, bass, guitar, vocals); default auto = the part that plays first
+  if (S.startPart != null && !["auto", "drums", "bass", "guitar", "vocals"].includes(S.startPart))
+    throw new Error('"startPart" must be auto, drums, bass, guitar or vocals');
+  args.push("--start-part", S.startPart || "auto");
   const out = node("beatmatch.js", args, { tail: 12 });
   if (!/matches the .rbu exactly/.test(out)) throw new Error("beatmatch verify did not pass");
 
@@ -553,6 +662,11 @@ function main() {
   const from = a.includes("--db-only") ? "db" : (opt("--from") || "audio");
   const order = ["audio", "chart", "db"];
   if (!order.includes(from)) throw new Error("--from must be audio, chart or db");
+  // --part: chart one part again (Pocket Encore's "Rebuild one part"); the other parts stay as they are
+  const part = opt("--part");
+  if (part && !["drums", "guitar", "bass", "vocals"].includes(part)) throw new Error("--part must be drums, guitar, bass or vocals");
+  if (part && (from === "db" || S.imported)) throw new Error("--part charts a part again: not with --from db or an imported song");
+  S._outRoot = outRoot;
 
   const src = S.stemSource || {};
   const TYPES = ["official", "multitrack", "ai", "unknown"], QUALITY = ["low", "medium", "high"];
@@ -571,7 +685,7 @@ function main() {
     }
   } else {
     if (order.indexOf(from) <= 0) stageAudio(S, B);
-    if (order.indexOf(from) <= 1) stageChart(S, B, music);
+    if (order.indexOf(from) <= 1) stageChart(S, B, music, part);
   }
   let jb;
   if (opt("--jb")) jb = parseInt(opt("--jb"), 10);
@@ -585,6 +699,7 @@ function main() {
 
   // Assemble the song folder.
   const out = path.join(outRoot, S.folder);
+  const lastBuild = (readJson(path.join(out, "PESONG.JSON")) || {}).build;  // the build this one replaces
   fs.rmSync(out, { recursive: true, force: true }); fs.mkdirSync(out, { recursive: true });
   const preview = S.imported ? fs.existsSync(path.join(B, `${S.folder}_PREVIEW.AT3`)) : S.preview !== false;
   const files = [`${S.folder}.ATM`, "BEATMATCH.STR.EDAT", ...(preview ? [`${S.folder}_PREVIEW.AT3`] : [])];
@@ -592,14 +707,26 @@ function main() {
   // PESONG.JSON: the song's details and build id (memory stick check; lets others import the song from a pack)
   let app = "";
   try { app = JSON.parse(fs.readFileSync(path.join(TOOLS, "pocketencore", "version.json"), "utf8")).version; } catch { }
-  stick.writeStamp(out, S, { chart: S.imported ? "imported" : S.chart ? "edited" : S.midi ? "midi" : "stems", ...(app ? { app } : {}) });
+  const stamp = stick.writeStamp(out, S, { chart: S.imported ? "imported" : S.chart ? "edited" : S.midi ? "midi" : "stems", ...(app ? { app } : {}) });
   if (!S.imported) {
     // REAPER folder: the chart as built (what the game plays) + the five tracks as they are in the .ATM.
     const rp = path.join(TOOLS, "reaper", S.folder);
     node("reaperpack.js", [path.join(B, "BEATMATCH.STR.EDAT"), rp, "--name", `${S.folder}_auto`, "--wav", path.join(B, "wav_tail")], { echo: false });
     console.log(`  REAPER: ${rp} (${S.folder}_auto.mid + 5 WAVs; save edits under another name and set "chart" in song.json)`);
   }
+  if (S._partChart) {
+    // the edited chart gets the new part now that the build went through (the chart before it stays as <name>.bak)
+    const ef = path.resolve(S._dir, S.chart);
+    fs.copyFileSync(ef, ef + ".bak");
+    fs.copyFileSync(S._partChart, ef);
+    console.log(`  ${path.basename(ef)}: your edited chart has the new ${part} now (the chart before it: ${path.basename(ef)}.bak)`);
+  }
   console.log(`\ndone -> ${outRoot}`);
+  if (S._partSame && stamp.build === lastBuild) {
+    // a one-part rebuild that gave the same notes: the song's files are the same as its last build's
+    console.log(`  nothing new to install: the ${part} came out the same, so the song is exactly as its last build and a memory stick that has it is already up to date`);
+    return;
+  }
   console.log(`  copy  ${S.folder}\\  and  ${DB_FOLDER}\\  into MUSIC\\ (replace ${DB_FOLDER} if it is already there),`);
   console.log(`  or use Install on Pocket Encore's Memory stick page`);
 }
