@@ -21,11 +21,11 @@ const PART_TRACKS = [["drums", ["PART DRUMS"], 61], ["bass", ["PART BASS"], 96],
 const PART_COL = { drums: "#c86464", bass: "#6488d8", guitar: "#d89a48", vocals: "#58b078" };
 const PAL = {
   dark: { bg: "#111318", grid: "#1c2028", beatDown: "#3c4352", beat: "#262b35", barNum: "#9aa1ad", secs: "#8a919e", row: "#171a20", rowAlt: "#15171c",
-    gut: "#1e2128", gutText: "#c4c9d2", gutDim: "#8a919e", fx: "rgba(180,110,240,.38)", fxLine: "#b46ef0", prop: "rgba(240,160,48,.35)", propLine: "#f0a030",
+    gut: "#1e2128", gutText: "#c4c9d2", gutDim: "#8a919e", partText: { drums: "#e07a7a", bass: "#7fa0e6", guitar: "#d89a48", vocals: "#58b078" }, fx: "rgba(180,110,240,.38)", fxLine: "#b46ef0", prop: "rgba(240,160,48,.35)", propLine: "#f0a030",
     sel: "#ffffff", text: "#ffffff", mic: "rgba(88,176,120,.45)", micLine: "#58b078", rest: "#8a919e", clip: "#5a7fb8", clipSet: "#f0a030", idle: "#3a4050",
     lock: "rgba(17,19,24,.55)", solo: "rgba(240,160,48,.12)", playhead: "#ffffff", ovBg: "#0e1014", band: "#f0a030", phrase: "rgba(88,176,120,.10)" },
   light: { bg: "#fbfbfc", grid: "#eceef1", beatDown: "#aeb5c1", beat: "#dde1e7", barNum: "#3f4652", secs: "#5f6673", row: "#f5f6f8", rowAlt: "#eff1f4",
-    gut: "#eceff3", gutText: "#1d2026", gutDim: "#5f6673", fx: "rgba(150,80,220,.28)", fxLine: "#8a4fd0", prop: "rgba(240,160,48,.30)", propLine: "#b86a00",
+    gut: "#eceff3", gutText: "#1d2026", gutDim: "#5f6673", partText: { drums: "#a33838", bass: "#2f5bb0", guitar: "#8a5600", vocals: "#2a7342" }, fx: "rgba(150,80,220,.28)", fxLine: "#8a4fd0", prop: "rgba(240,160,48,.30)", propLine: "#b86a00",
     sel: "#1d2026", text: "#1d2026", mic: "rgba(40,140,80,.30)", micLine: "#2a8a50", rest: "#5f6673", clip: "#6f94cf", clipSet: "#d97400", idle: "#cfd4dc",
     lock: "rgba(251,251,252,.6)", solo: "rgba(240,160,48,.16)", playhead: "#1d2026", ovBg: "#eceff3", band: "#b86a00", phrase: "rgba(40,140,80,.10)" },
 };
@@ -168,7 +168,7 @@ function draw() {
     c.fillText(label, 8, L[key].y + Math.min(h, 22) / 2 + 4);
     if (ro && key !== "ref") { c.font = "10px Segoe UI"; c.fillText("🔒", GUT - 20, L[key].y + Math.min(h, 22) / 2 + 4); }
   }
-  A.parts.forEach((p, i) => { c.fillStyle = PART_COL[p.key]; c.font = "9px Segoe UI"; c.fillText(p.key, GUT - 44, R.y + 9 + i * lh); });
+  A.parts.forEach((p, i) => { c.fillStyle = K.partText[p.key]; c.font = "9px Segoe UI"; c.fillText(p.key, GUT - 44, R.y + 9 + i * lh); });
   // playhead
   const px = xOf(TL.pos(A));
   if (px >= GUT && px <= W) { c.strokeStyle = K.playhead; c.beginPath(); c.moveTo(px + .5, 0); c.lineTo(px + .5, H); c.stroke(); }
@@ -296,8 +296,8 @@ function updateButtons() {
   if (!A || !$("#anSave")) return;
   $("#anUndo").disabled = !A.undo.length; $("#anRedo").disabled = !A.redo.length; $("#anSave").disabled = !A.dirty;
   const when = A.band.builtAt ? new Date(A.band.builtAt).toLocaleString() : "";
-  $("#anBadge").innerHTML = A.saved && !A.dirty ? `<span class="badge warn" title="Saved to song.json; the game files change when the chart is rebuilt">rebuild needed</span>`
-    : A.band.built ? `<span class="badge" title="The band rows show what the last build (${esc(when)}) makes with these settings">last build</span>` : `<span class="badge warn">not built yet</span>`;
+  $("#anBadge").innerHTML = A.saved && !A.dirty ? `<span class="badge warn" title="Saved to song.json; the game files change when the chart is rebuilt">rebuild needed<span class="sr-only">: saved; the game files change when the chart is rebuilt</span></span>`
+    : A.band.built ? `<span class="badge" title="The band rows show what the last build (${esc(when)}) makes with these settings">last build<span class="sr-only">: the band rows show what the last build makes with these settings</span></span>` : `<span class="badge warn">not built yet</span>`;
 }
 // the singer's own sections start as a copy of the automatic ones
 function ownSections() { if (!A.sections) A.sections = A.prop === "none" ? [] : autoSections().map(s => ({ from: s.from, to: s.to, prop: A.prop })); return A.sections; }

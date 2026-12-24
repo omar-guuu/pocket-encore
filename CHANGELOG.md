@@ -14,6 +14,16 @@ What changed in each version of Pocket Encore. The newest version is first.
 - The file picker works with the keyboard: every folder and file is a button (Tab, Enter), and it starts on the
   folder's first entry.
 - The top bar wraps onto a second line in narrow windows or at 200% zoom, instead of running off the right edge.
+- Chart editor and Effects: the part names (drums, bass, guitar, vocals) and the "solo" labels use darker colors in the
+  light theme and slightly lighter ones for drums and bass in the dark theme, so they keep 4.5:1 contrast. The gem and
+  lane colors don't change.
+- New song: missing fields are marked for screen readers too (required, invalid), and "Still needed: …" is read out.
+- Every page has a main heading for screen readers, including New song, Help, the first-time setup, sharing a pack and
+  the song's Chart and Effects tabs.
+- Chart editor: **Loop** and **Record** say whether they are on. The explanations of **Ticks**, **Metronome** and
+  **Starts on**, and of the chart badges, are read by screen readers, not only shown on hover.
+- The song's tabs (Song info, Audio, Chart, Effects) are read as links, with the open one marked as the current page.
+- Settings and a pack's song list fit a 320-pixel-wide window (400% zoom): long paths and commands wrap.
 
 ## 0.8.1 Beta (2026-12-23)
 

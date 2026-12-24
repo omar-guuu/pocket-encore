@@ -58,7 +58,7 @@ textarea { width: 100%; padding: 6px; font-family: Consolas, monospace; font-siz
 .grow { flex: 1; }
 .dim { color: var(--dim); }
 .small { font-size: 12px; }
-.mono { font-family: Consolas, monospace; }
+.mono { font-family: Consolas, monospace; overflow-wrap: anywhere; }  /* paths and commands break instead of running off a narrow window (WCAG 1.4.10) */
 
 header#top { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 8px 16px; background: var(--panel); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; }
 .brand { font-weight: 700; color: var(--text); font-size: 16px; display: inline-flex; align-items: center; gap: 8px; }
@@ -318,7 +318,7 @@ body.onboarding .topnav { display: none; }
 button.big, a.btn.big { padding: 9px 18px; font-size: 15px; }
 a.btn { display: inline-block; padding: 4px 10px; border: 1px solid var(--control-line); border-radius: 4px; color: var(--text); background: var(--panel); text-decoration: none !important; }
 a.btn:hover { border-color: var(--accent); }
-.home, .settings { display: grid; gap: 16px; }
+.home, .settings { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }  /* minmax(0): long paths or commands can't widen the page past a narrow window */
 .home h1, .settings h1 { margin: 0; font-size: 22px; }
 .home h2, .settings h2 { margin: 0; font-size: 16px; }
 .notice { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; background: var(--panel); }
@@ -410,7 +410,7 @@ input.invalid, select.invalid { border-color: var(--bad); outline: 1px solid var
 :root { --rock: #e0262c; }
 .songpage { display: grid; gap: 12px; }
 .songpage .shtop { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
-.songpage .shname { font-size: 15px; }
+.songpage .shname { font-size: 15px; margin: 0; font-weight: 700; }  /* h1 of the compact song page (Chart, Effects) */
 .songpage .status { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 10px 14px; border-radius: 8px; border: 1px solid var(--ok-line); background: var(--panel); }
 .songpage .status:has(.sdot.todo), .songpage .status:has(.sdot.run) { border-color: var(--warn-line); }
 .sdot.run { background: var(--accent); }
@@ -505,7 +505,7 @@ label.srow.pick input { width: 18px; height: 18px; margin: 0; }
 .mgdrop { display: grid; justify-items: center; gap: 8px; padding: 28px 18px; border: 2px dashed var(--accent); border-radius: 10px; text-align: center; }
 .mgdrop.over { background: var(--panel2); }
 .sharepage details.menu .menubox { min-width: 180px; }
-@media (max-width: 860px) { label.srow.pick, .merge label.srow.pick { grid-template-columns: auto minmax(0, 1fr); } .sharepage .form { grid-template-columns: 1fr; } }
+@media (max-width: 860px) { label.srow.pick, .merge label.srow.pick { grid-template-columns: auto minmax(0, 1fr); } label.srow.pick > span:not(.rt) { grid-column: 2; } .sharepage .form { grid-template-columns: 1fr; } }
 .mgdrop { font-size: 14px; color: var(--text); margin: 0; }
 .srow .ctl button.small, .srow .ctl a.btn.small, .srow .ctl details.menu summary { padding: 3px 10px; font-size: 12px; }
 /* chart editor: the selected section's tools (the strip is drawn on the canvas, under the ruler) */

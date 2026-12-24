@@ -138,12 +138,15 @@ const PAL = {
   dark: { bg: "#111318", grid: "#1c2028", beatDown: "#3c4352", beat: "#262b35", barNum: "#9aa1ad", secs: "#8a919e", fxLane: "#181b21", fxWave: "#2c3140",
     fx: "rgba(180,110,240,.38)", fxLine: "#b46ef0", fxSel: "rgba(240,160,48,.55)", fxSelLine: "#f0a030", fxText: "#ffffff", ovFx: "rgba(180,110,240,.5)",
     partFocus: "#1a1d24", part: "#171a20", att: "rgba(255,255,255,.5)", barLine: "#4a5263", beatLine: "#232832", barAlt: "rgba(255,255,255,.028)", secBg: "#15181e", secNone: "#7a8394", secText: "#eef0f4", laneLine: "#20242c", soloFill: "rgba(240,160,48,.10)", soloBar: "#f0a030", od: "#6fd8ff", sel: "#ffffff",
-    gutFocus: "#262a33", gut: "#1e2128", gutText: "#9aa1ad", gutDim: "#8a919e", chord: "#f0a030", band: "#f0a030", playhead: "#ffffff", ovBg: "#0e1014",
+    gutFocus: "#262a33", gut: "#1e2128", gutText: "#9aa1ad", gutDim: "#8a919e", soloText: "#f0a030",
+    partText: { drums: "#e07a7a", bass: "#7fa0e6", guitar: "#d89a48", vocals: "#58b078" }, chord: "#f0a030", band: "#f0a030", playhead: "#ffffff", ovBg: "#0e1014",
     loopFill: "rgba(90,170,255,.09)", loopFillOff: "rgba(90,170,255,.035)", loopBand: "rgba(90,170,255,.45)", loopBandOff: "rgba(90,170,255,.2)", loopLine: "#5aaaff", waveA: "40", gemLine: "" },
   light: { bg: "#fbfbfc", grid: "#eceef1", beatDown: "#aeb5c1", beat: "#dde1e7", barNum: "#3f4652", secs: "#5f6673", fxLane: "#eff1f4", fxWave: "#cfd4dc",
     fx: "rgba(150,80,220,.28)", fxLine: "#8a4fd0", fxSel: "rgba(240,160,48,.45)", fxSelLine: "#b86a00", fxText: "#1d2026", ovFx: "rgba(150,80,220,.5)",
     partFocus: "#ffffff", part: "#f5f6f8", att: "rgba(20,24,30,.45)", barLine: "#b3bac6", beatLine: "#e3e6eb", barAlt: "rgba(20,30,50,.035)", secBg: "#eef0f3", secNone: "#9aa3b2", secText: "#1d2026", laneLine: "#e4e7eb", soloFill: "rgba(240,160,48,.14)", soloBar: "#c87800", od: "#0a8cbc", sel: "#1d2026",
-    gutFocus: "#e2e7ef", gut: "#eceff3", gutText: "#3f4652", gutDim: "#5f6673", chord: "#d97400", band: "#b86a00", playhead: "#1d2026", ovBg: "#eceff3",
+    gutFocus: "#e2e7ef", gut: "#eceff3", gutText: "#3f4652", gutDim: "#5f6673", soloText: "#8f5600",
+    // part names as text: the part colors are pale on a light chart (guitar 2:1); these keep 4.5:1 on the gutter (WCAG 1.4.3)
+    partText: { drums: "#a33838", bass: "#2f5bb0", guitar: "#8a5600", vocals: "#2a7342" }, chord: "#d97400", band: "#b86a00", playhead: "#1d2026", ovBg: "#eceff3",
     loopFill: "rgba(40,120,220,.10)", loopFillOff: "rgba(40,120,220,.04)", loopBand: "rgba(40,120,220,.45)", loopBandOff: "rgba(40,120,220,.2)", loopLine: "#2a78d8", waveA: "55",
     gemLine: "rgba(0,0,0,.55)" },  // the lane colors are pale on a light chart (yellow 1.6:1); an outline keeps the game colors readable
 };
@@ -412,7 +415,7 @@ function toggleLoop() {
 // the audio sources hold the loop: restart them when it changes
 function applyLoop() {
   const b = $("#loopBtn");
-  if (b) { b.classList.toggle("on", loopOn()); b.title = loopOn() ? `Looping ${fmtTime(E.loop.a)}–${fmtTime(E.loop.b)} (K turns it off)` : LOOP_TIP; }
+  if (b) { b.classList.toggle("on", loopOn()); b.setAttribute("aria-pressed", loopOn()); b.title = loopOn() ? `Looping ${fmtTime(E.loop.a)}–${fmtTime(E.loop.b)} (K turns it off)` : LOOP_TIP; }
   if (E.playing) { stop(); play(); } else draw();
 }
 function loopEdgeAt(x, y) {
@@ -837,10 +840,10 @@ function draw() {
     }
     // "solo" labels on top of the gems, on the part's background
     c.font = "9px Segoe UI";
-    for (const x of soloLabels) { c.fillStyle = p.key === E.focus ? K.partFocus : K.part; c.fillRect(x + 1, y0 + HEAD + 1, 22, 11); c.fillStyle = K.soloBar; c.fillText("solo", x + 3, y0 + HEAD + 10); }
+    for (const x of soloLabels) { c.fillStyle = p.key === E.focus ? K.partFocus : K.part; c.fillRect(x + 1, y0 + HEAD + 1, 22, 11); c.fillStyle = K.soloText; c.fillText("solo", x + 3, y0 + HEAD + 10); }
     // gutter label
     c.fillStyle = p.key === E.focus ? K.gutFocus : K.gut; c.fillRect(0, y0, GUT - 2, g.h);
-    c.fillStyle = PART_COL[p.key]; c.font = "bold 12px Segoe UI"; c.fillText(p.key, 8, y0 + 12);
+    c.fillStyle = K.partText[p.key]; c.font = "bold 12px Segoe UI"; c.fillText(p.key, 8, y0 + 12);
     for (let l = 0; l < 4; l++) { const bx = gemBox(g, l); c.fillStyle = LANE_COL[l]; c.fillRect(GUT - 14, bx.gy + 2, 8, bx.gh - 4); if (p.key === E.focus) { c.fillStyle = K.gutText; c.font = "9px Segoe UI"; c.fillText(String(l + 1), GUT - 24, bx.mid + 3); } }
     c.fillStyle = K.gutDim; c.font = "10px Segoe UI"; c.fillText(`${gemsOf(p).length} gems`, 8, y0 + 30);
   });
@@ -899,7 +902,7 @@ function drawStrip(c, K, p, g, W) {
     c.fillStyle = LANE_COL[l]; c.fillRect(a, g.y + 1 + l * lh, Math.max(3, b - a), Math.max(2, lh - 1));
   }
   c.fillStyle = K.gut; c.fillRect(0, g.y, GUT - 2, g.h);
-  c.fillStyle = PART_COL[p.key]; c.font = "bold 11px Segoe UI"; c.fillText(p.key, 8, g.y + 13);
+  c.fillStyle = K.partText[p.key]; c.font = "bold 11px Segoe UI"; c.fillText(p.key, 8, g.y + 13);
 }
 const wave = (track, y, h, col) => TL.wave(E, track, y, h, col, GUT);
 function drawOverview() {
@@ -962,8 +965,8 @@ function renderShell(root, details) {
   root.innerHTML = `
   <div class="edbar">
     <div class="grp" role="group" aria-label="Playback">
-      <button id="play" class="primary" style="min-width:68px">▶ Play</button><button id="toStart" title="Back to the start (Home)" aria-label="Back to the start">⏮</button><button id="loopBtn">⟲ Loop</button>
-      <button id="rec" title="Record mode: while playing, keys 1-4 (or the controller) add gems to the part at the playhead; hold for a held note (R)">● Record</button>
+      <button id="play" class="primary" style="min-width:68px">▶ Play</button><button id="toStart" title="Back to the start (Home)" aria-label="Back to the start">⏮</button><button id="loopBtn" aria-pressed="false">⟲ Loop</button>
+      <button id="rec" aria-pressed="false" title="Record mode: while playing, keys 1-4 (or the controller) add gems to the part at the playhead; hold for a held note (R)">● Record</button>
       <span id="time"></span>
       <select id="rate" title="Playback speed (changes pitch)" aria-label="Playback speed">${opts([[1, "100%"], [0.75, "75%"], [0.5, "50%"]], 1)}</select>
     </div>
@@ -988,7 +991,7 @@ function renderShell(root, details) {
       <button id="saveEd" class="primary">Save</button><button id="saveBuildEd" title="Save, then rebuild the song's chart">Save + rebuild</button>
     </div>
   </div>
-  ${TL.mixerHtml(`<span class="ch"><label title="Play a click on the selected part's gems, to check the sync"><input type="checkbox" id="ticks"> <b>Ticks</b></label><input type="range" min="0" max="1" step="0.05" value="0.5" id="clickVol" aria-label="Ticks volume"></span><span class="ch"><label title="A click on every beat of the song's tempo, higher on the first beat of each bar (N)"><input type="checkbox" id="metro"> <b>Metronome</b></label><input type="range" min="0" max="1" step="0.05" value="0.6" id="metroVol" aria-label="Metronome volume"></span>`)}
+  ${TL.mixerHtml(`<span class="ch"><label title="Play a click on the selected part's gems, to check the sync"><input type="checkbox" id="ticks" aria-describedby="ticksHelp"> <b>Ticks</b></label><span id="ticksHelp" class="sr-only">Play a click on the selected part's gems, to check the sync</span><input type="range" min="0" max="1" step="0.05" value="0.5" id="clickVol" aria-label="Ticks volume"></span><span class="ch"><label title="A click on every beat of the song's tempo, higher on the first beat of each bar (N)"><input type="checkbox" id="metro" aria-describedby="metroHelp"> <b>Metronome</b></label><span id="metroHelp" class="sr-only">A click on every beat of the song's tempo, higher on the first beat of each bar (N)</span><input type="range" min="0" max="1" step="0.05" value="0.6" id="metroVol" aria-label="Metronome volume"></span>`)}
   <div id="shapes" class="shapes"></div>
   <div id="secBar" class="secbar"></div>
   <div id="secForm" class="secbar secform"></div>
@@ -996,7 +999,7 @@ function renderShell(root, details) {
   <div class="edfoot">
     <div class="panel" style="flex:1"><div id="status"></div><div id="reduceLine" class="warnline"></div>
       <label class="small"><input type="checkbox" id="reduce" ${E.reduce ? "checked" : ""}> Easy, Medium and Hard are made from Expert at build time (only Expert edits count)<span id="reduceLock" class="dim"></span></label>
-      <label class="small startpart" title="The part the song starts on in the game. Automatic: the part that plays first (guitar when it comes in together with another part), as the official charts do. Used from the next build.">Starts on <select id="startPart">${startPartOptions()}</select></label>
+      <label class="small startpart" title="The part the song starts on in the game. Automatic: the part that plays first (guitar when it comes in together with another part), as the official charts do. Used from the next build.">Starts on <select id="startPart" aria-describedby="startPartHelp">${startPartOptions()}</select></label><span id="startPartHelp" class="sr-only">The part the song starts on in the game. Automatic: the part that plays first (guitar when it comes in together with another part), as the official charts do. Used from the next build.</span>
       <span id="edMode" style="margin-left:8px"></span>
       <div id="diffBox" class="diffbox" style="margin-top:6px"></div></div>
     <div class="panel keys" style="width:390px">
@@ -1080,7 +1083,7 @@ function renderShell(root, details) {
   renderPadBadge();
   setView(E.view); updateButtons(); renderDiff(); renderShapes(); renderSecBar(); runChecks();
 }
-function toggleRec() { E.recording = !E.recording; if (!E.recording) E.odStart = null; $("#rec").classList.toggle("on", E.recording); if (E.recording && !E.playing) play(); draw(); }
+function toggleRec() { E.recording = !E.recording; if (!E.recording) E.odStart = null; $("#rec").classList.toggle("on", E.recording); $("#rec").setAttribute("aria-pressed", E.recording); if (E.recording && !E.playing) play(); draw(); }
 function recordGem(lane) {
   if (lockedDiff()) return;
   const p = focusPart(), t = snapGem(s2t(pos()), p);
@@ -1098,8 +1101,8 @@ function updateButtons() {
   const sp = $("#startPart");
   if (sp) { const o = sp.querySelector('option[value="auto"]'), t = `Automatic (${PART_LABEL[autoStartPart()]})`; if (o && o.textContent !== t) o.textContent = t; }
   // one badge, so the toolbar stays on one line: "rebuild needed" stands for a saved edited chart not built yet
-  $("#srcBadge").innerHTML = E.saved && !dirty ? `<span class="badge warn" title="Edited chart saved (songs/${E.folder}/${esc(E.S.chart || "chart.mid")}), but the game files are from the last build">rebuild needed</span>`
-    : E.source === "edited" ? `<span class="badge ok" title="songs/${E.folder}/${esc(E.S.chart || "chart.mid")}">edited chart</span>` : `<span class="badge" title="the chart of the last build; saving makes it songs/${E.folder}/chart.mid">automatic chart</span>`;
+  $("#srcBadge").innerHTML = E.saved && !dirty ? `<span class="badge warn" title="Edited chart saved (songs/${E.folder}/${esc(E.S.chart || "chart.mid")}), but the game files are from the last build">rebuild needed<span class="sr-only">: the edited chart is saved, but the game files are from the last build</span></span>`
+    : E.source === "edited" ? `<span class="badge ok" title="songs/${E.folder}/${esc(E.S.chart || "chart.mid")}">edited chart</span>` : `<span class="badge" title="the chart of the last build; saving makes it songs/${E.folder}/chart.mid">automatic chart<span class="sr-only">: the chart of the last build; saving makes it an edited chart</span></span>`;
   $("#reduceLine").textContent = viewOnly() ? (E.reduce ? "View only: Hard, Medium and Easy are made from Expert at build time. Edit Expert, or turn on Advanced Edit Mode to edit this difficulty by hand."
       : "View only in Easy Edit Mode: this difficulty was edited by hand, and those edits are kept and used. Turn on Advanced Edit Mode to change them.")
     : E.reduce && E.diff !== 3 ? "This difficulty is remade from Expert at build time; edits here are not used." : "";

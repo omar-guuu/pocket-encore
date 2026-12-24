@@ -245,7 +245,7 @@ window.addEventListener("beforeunload", e => { if (pageGuard()) { e.preventDefau
 function qualityBadge(S) {
   const q = S.stemSource || {};
   const type = q.type || "unknown";
-  return `<span class="badge ${q.quality ? "q-" + q.quality : ""}" title="${esc(q.notes || "")}">stems: ${esc(type)}${q.tool ? " (" + esc(q.tool) + ")" : ""}${q.quality ? " · " + esc(q.quality) : ""}</span>`;
+  return `<span class="badge ${q.quality ? "q-" + q.quality : ""}" title="${esc(q.notes || "")}">stems: ${esc(type)}${q.tool ? " (" + esc(q.tool) + ")" : ""}${q.quality ? " · " + esc(q.quality) : ""}${q.notes ? `<span class="sr-only">: ${esc(q.notes)}</span>` : ""}</span>`;
 }
 function statusBadge(s) {
   const cls = s.status === "built" ? "ok" : s.status === "not built" ? "bad" : "warn";
@@ -414,7 +414,7 @@ async function showWelcome() {
       add or remove DLC and it switches mode by itself.</p>
       <div class="actions"><button class="primary" onclick="location.hash='#/new'">Create my first song</button><button onclick="location.hash='#/'">Open the song library</button></div>`;
   }
-  $("#main").innerHTML = `<div class="onboard">${head}<div class="panel">${body}
+  $("#main").innerHTML = `<div class="onboard"><h1 class="sr-only">Set up Pocket Encore</h1>${head}<div class="panel">${body}
     ${OB.step < 3 ? `<div class="actions obnav">${OB.step ? '<button id="ob_back">Back</button>' : ""}<span class="grow"></span><button class="primary" id="ob_next" ${canNext ? "" : "disabled"}>${next}</button></div>` : ""}</div></div>`;
   const grab = () => {
     for (const k of ["iso", "music", "python", "mid2rbu", "at3tool"]) { const el = $("#ob_" + k); if (el) OB.settings[k] = el.value.trim(); }
@@ -699,7 +699,7 @@ async function showPackShare(id) {
   const p = PK.packs.find(x => x.id === id);
   if (!p) { $("#main").innerHTML = `<div class="panel">No such pack. <a href="#/packs">Back to Share &amp; Packs</a></div>`; return; }
   const ready = packReady(p), z = !!(p.built && p.built.zip);
-  $("#main").innerHTML = `<div class="sharepage packshare"><div><a href="#/packs" class="small">← Share &amp; Packs</a></div>
+  $("#main").innerHTML = `<div class="sharepage packshare"><h1 class="sr-only">Share ${esc(p.display)}</h1><div><a href="#/packs" class="small">← Share &amp; Packs</a></div>
     ${ready ? `<section class="panel donebox"><h2>${esc(p.display)} is ready</h2><p class="small dim">${p.built.folders.length} songs · ${p.built.mb} MB</p>
         <p>${z ? `Send <b>${esc(p.built.name)}.zip</b> to your friend.` : `Send the <b>${esc(p.built.name)}</b> folder to your friend.`}</p>
         <div class="actions"><button class="primary" id="psInstall">Install it on my memory stick</button><button id="psShow">Show the ${z ? "zip file" : "folder"} to share</button><a class="btn" href="#/packs">Back to Share &amp; Packs</a></div></section>`
@@ -1360,7 +1360,7 @@ const HELP = [
 function showHelp(topic) {
   const t = HELP.find(h => h[0] === topic) || HELP[0];
   $("#crumb").innerHTML = META.configured ? `<a href="#/">Songs</a> / Help` : `<a href="#/welcome">Welcome</a> / Help`;
-  $("#main").innerHTML = `<div class="helpwrap"><nav class="helpnav">${HELP.map(([k, n]) => `<a href="#/help/${k}" class="${k === t[0] ? "on" : ""}">${n}</a>`).join("")}
+  $("#main").innerHTML = `<h1 class="sr-only">Help</h1><div class="helpwrap"><nav class="helpnav">${HELP.map(([k, n]) => `<a href="#/help/${k}" class="${k === t[0] ? "on" : ""}">${n}</a>`).join("")}
       <span class="small dim" style="margin-top:10px">Pocket Encore ${META.version ? `v${esc(META.version.version)} ${esc(META.version.stage)}` : ""}</span>
       <button id="updCheck" class="small" style="justify-self:start">Check for updates</button><span id="updState" class="small dim">${updateStatusText(UPD)}</span></nav>
     <div class="panel helpbody"><h2>${t[1]}</h2>${t[2]}</div></div>`;
@@ -1385,7 +1385,7 @@ async function showSong(folder, tab) {
   const facts = S.imported ? [] : [["Audio", `${Object.keys(S.stems || {}).length} tracks`], ["Chart", CUR.chartSource === "edited" ? "edited by you" : CUR.chartSource === "midi" ? "from your MIDI" : "made from the audio"],
     ["Effects", fx ? `${fx} effect${fx > 1 ? "s" : ""}` : "none"], ["Built", CUR.builtAt ? new Date(CUR.builtAt).toLocaleString(undefined, { dateStyle: "medium", timeStyle: "short" }) : "not yet"]];
   $("#main").innerHTML = `<div class="songpage${compact ? " compact" : ""}">
-    <div class="shtop"><a href="#/">← Your songs</a>${compact ? `<b class="shname">${esc(S.title)}</b>` : ""}<span class="grow"></span>
+    <div class="shtop"><a href="#/">← Your songs</a>${compact ? `<h1 class="shname">${esc(S.title)}</h1>` : ""}<span class="grow"></span>
       ${compact ? "" : `<span id="sgMode">${window.editModeButton()}</span>`}
       <details class="menu"><summary>More</summary><div class="menubox">
         ${window.editMode() === "advanced" ? `<button onclick="openFolder('${folder}','outsong')">Open the song's game files</button>` : ""}<button onclick="openFolder('${folder}','song')">Open the song's folder</button>
@@ -1393,7 +1393,7 @@ async function showSong(folder, tab) {
     <div class="status" id="sgStatus" role="status">${songStatusHtml(songStatus(CUR, null))}</div>
     ${compact ? "" : `<div class="shtitle"><h1>${esc(S.title)}</h1><p class="dim">${esc(S.artist)}${S.year ? " · " + esc(S.year) : ""}${S.genre ? " · " + esc(S.genre) : ""}${S.imported ? " · shared with you" : ""}</p></div>
       ${facts.length ? `<ol class="facts">${facts.map(([k, v]) => `<li><span class="small dim">${k}</span><b>${esc(v)}</b></li>`).join("")}</ol>` : ""}`}
-    <nav class="songtabs" role="tablist" aria-label="Song">${tabs.map(([k, n]) => `<a role="tab" href="#/song/${folder}/${k}" data-tab="${k}" class="${k === tab ? "on" : ""}" aria-selected="${k === tab}">${n}</a>`).join("")}</nav>
+    <nav class="songtabs" aria-label="Song">${tabs.map(([k, n]) => `<a href="#/song/${folder}/${k}" data-tab="${k}" class="${k === tab ? "on" : ""}"${k === tab ? ' aria-current="page"' : ""}>${n}</a>`).join("")}</nav>
     <div id="tab"></div></div>`;
   document.querySelectorAll(".songtabs [data-tab]").forEach(a => a.onclick = e => {
     // Song info and Audio are one form: switching between them keeps unsaved changes
@@ -1408,7 +1408,7 @@ async function showSong(folder, tab) {
 }
 function showPane(k) {
   document.querySelectorAll(".pane").forEach(p => p.hidden = p.dataset.pane !== k);
-  document.querySelectorAll(".songtabs [data-tab]").forEach(a => { const on = a.dataset.tab === k; a.classList.toggle("on", on); a.setAttribute("aria-selected", on); });
+  document.querySelectorAll(".songtabs [data-tab]").forEach(a => { const on = a.dataset.tab === k; a.classList.toggle("on", on); if (on) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current"); });
   const h = location.hash.replace(/\/(details|audio)$/, "") + "/" + k;
   history.replaceState(null, "", /\/(details|audio)$/.test(location.hash) ? h : location.hash.replace(/(#\/song\/[^/]+).*/, "$1/" + k));
   lastHash = location.hash;
@@ -1825,7 +1825,7 @@ function wStepper(cur) {
 }
 function renderNew() {
   const v = { audio: wAudio, info: wInfo, review: wReview, making: wMaking, done: wDone }[NW.step]();
-  $("#main").innerHTML = `<div class="wizard">${v}</div>`;
+  $("#main").innerHTML = `<div class="wizard"><h1 class="sr-only">Make a new song</h1>${v}</div>`;
   bindNew();
   const h = $("#main h2"); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
   // leaving before the song is made asks first (nothing is created until Make the song)
@@ -1849,7 +1849,7 @@ function wAudio() {
     <section class="panel"><h2>Notes chart (MIDI) <span class="small dim">· optional</span></h2>
       <p class="small dim">Have a Rock Band MIDI or any MIDI of the song? Add it and Pocket Encore uses it for the notes. Without one, it makes the notes from the audio tracks.</p>
       <div class="actions">${NW.midi ? `<span>✓ ${esc(NW.midiName || fileName(NW.midi))}</span><button class="small" id="w_midirm">Remove</button>` : `<button id="w_midi">Add a MIDI…</button>`}<input type="hidden" id="w_midiPath"></div></section>
-    <div class="wnav"><a class="btn" href="#/">Cancel</a><span class="grow"></span>${missing.length ? `<span class="small dim">Still needed: ${missing.join(", ")}</span>` : ""}
+    <div class="wnav"><a class="btn" href="#/">Cancel</a><span class="grow"></span><span class="small dim" id="w_need" role="status">${missing.length ? `Still needed: ${missing.join(", ")}` : ""}</span>
       <button class="primary" id="w_next" ${missing.length ? "disabled" : ""}>Continue</button></div>`;
 }
 function wInfo() {
@@ -1857,24 +1857,25 @@ function wInfo() {
   if (!NW.title) NW.title = titleFromFiles();
   if (!NW.folderTouched) NW.folder = folderFromTitle(NW.title);
   const f = (id, label, val, extra = "") => `<label for="w_${id}">${label}</label><input type="text" id="w_${id}" data-w="${id}" value="${esc(val)}" ${extra}>`;
+  const req = 'required aria-required="true"';
   return `${wStepper("info")}
     <section class="panel"><h2>About the song</h2><p class="small dim">How it shows in the game's song list. All six are needed.</p>
       <div class="form">
-        ${f("title", "Title", NW.title)}${NW.title && NW.title === titleFromFiles() ? `<span></span><span class="small dim fieldhelp">Filled in from the file names: check it.</span>` : ""}
-        ${f("artist", "Artist", NW.artist)}${f("album", "Album", NW.album)}
-        <label for="w_year">Year</label><input type="number" id="w_year" data-w="year" min="1900" max="${year}" value="${esc(NW.year)}" style="width:100%">
-        <span></span><span class="small dim fieldhelp">Release year, 1900–${year}. Sets the song's era in the game.</span>
-        <label for="w_genre">Genre</label><select id="w_genre" data-w="genre"><option value="">Choose the song list genre…</option>${opt(META.genres.map(g => [g, g]), NW.genre)}</select>
-        <label for="w_vocals">Singer</label><select id="w_vocals" data-w="vocals"><option value="">Choose the singer shown in game…</option>${opt([[1, "Male singer"], [2, "Female singer"]], NW.vocals)}</select>
+        ${f("title", "Title", NW.title, req + (NW.title && NW.title === titleFromFiles() ? ' aria-describedby="w_titleHelp"' : ""))}${NW.title && NW.title === titleFromFiles() ? `<span></span><span class="small dim fieldhelp" id="w_titleHelp">Filled in from the file names: check it.</span>` : ""}
+        ${f("artist", "Artist", NW.artist, req)}${f("album", "Album", NW.album, req)}
+        <label for="w_year">Year</label><input type="number" id="w_year" data-w="year" min="1900" max="${year}" value="${esc(NW.year)}" style="width:100%" ${req} aria-describedby="w_yearHelp">
+        <span></span><span class="small dim fieldhelp" id="w_yearHelp">Release year, 1900–${year}. Sets the song's era in the game.</span>
+        <label for="w_genre">Genre</label><select id="w_genre" data-w="genre" ${req}><option value="">Choose the song list genre…</option>${opt(META.genres.map(g => [g, g]), NW.genre)}</select>
+        <label for="w_vocals">Singer</label><select id="w_vocals" data-w="vocals" ${req}><option value="">Choose the singer shown in game…</option>${opt([[1, "Male singer"], [2, "Female singer"]], NW.vocals)}</select>
       </div>
       <details class="more"><summary>More options (optional)</summary><div class="form">
-        ${window.editMode() === "advanced" ? `<label for="w_folder">Folder name</label><input type="text" id="w_folder" data-w="folder" value="${esc(NW.folder)}" style="text-transform:uppercase">
-        <span></span><span class="small dim fieldhelp">The song's folder on the memory stick. Made from the title; change it only if you need to.</span>` : ""}
+        ${window.editMode() === "advanced" ? `<label for="w_folder">Folder name</label><input type="text" id="w_folder" data-w="folder" value="${esc(NW.folder)}" style="text-transform:uppercase" aria-describedby="w_folderHelp">
+        <span></span><span class="small dim fieldhelp" id="w_folderHelp">The song's folder on the memory stick. Made from the title; change it only if you need to.</span>` : ""}
         <label for="w_countIn">Count-in</label><label class="inline" style="color:var(--text)"><input type="checkbox" id="w_countIn" ${NW.countIn ? "checked" : ""}> Automatically add a 4 drumstick count-in before the music starts in game</label>
         <label for="w_srcType">Tracks came from</label><select id="w_srcType" data-w="srcType">${opt([["ai", "An AI splitter"], ["official", "The official multitracks"], ["multitrack", "Other multitracks"], ["unknown", "I don't know"]], NW.srcType)}</select>
         <label for="w_srcTool">Splitter used</label><input type="text" id="w_srcTool" data-w="srcTool" value="${esc(NW.srcTool)}" placeholder="${esc(PH.tool)}">
       </div></details>
-      <p id="w_missing" class="small warnline"></p>
+      <p id="w_missing" class="small warnline" role="status"></p>
     </section>
     <div class="wnav"><button id="w_back">Back</button><span class="grow"></span><button class="primary" id="w_next">Continue</button></div>`;
 }
@@ -1952,7 +1953,7 @@ function bindNew() {
     const k = el.dataset.w; NW[k] = el.value;
     if (k === "folder") NW.folderTouched = true;
     if (k === "title" && !NW.folderTouched) { NW.folder = folderFromTitle(NW.title); const fo = $("#w_folder"); if (fo) fo.value = NW.folder; }
-    el.classList.remove("invalid");
+    el.classList.remove("invalid"); el.removeAttribute("aria-invalid");
   });
   const ci = $("#w_countIn"); if (ci) ci.onchange = () => { NW.countIn = ci.checked; };
   document.querySelectorAll("[data-wgo]").forEach(b => b.onclick = () => { NW.step = b.dataset.wgo; renderNew(); });
@@ -1968,7 +1969,10 @@ function bindNew() {
       if (!$("#w_folder") && (!/^Z[A-Z0-9_]{1,30}$/.test(NW.folder) || NW.taken.includes(NW.folder))) { NW.folderTouched = false; NW.folder = folderFromTitle(NW.title); }
       if (!/^Z[A-Z0-9_]{1,30}$/.test(NW.folder)) { bad.push("Folder name (Z + capital letters or digits)"); $("#w_folder").classList.add("invalid"); $(".wizard details").open = true; }
       else if (NW.taken.includes(NW.folder)) { bad.push("Folder name (another song already uses it)"); $("#w_folder").classList.add("invalid"); $(".wizard details").open = true; }
-      if (bad.length) { $("#w_missing").textContent = "Still needed: " + bad.join(", "); document.querySelector(".wizard .invalid")?.focus(); return; }
+      if (bad.length) {
+        document.querySelectorAll(".wizard .invalid").forEach(e => e.setAttribute("aria-invalid", "true"));  // marked for screen readers too, not only by color
+        $("#w_missing").textContent = "Still needed: " + bad.join(", "); document.querySelector(".wizard .invalid")?.focus(); return;
+      }
       NW.step = "review"; return renderNew();
     }
   });
