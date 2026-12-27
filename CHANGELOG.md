@@ -2,7 +2,14 @@
 
 What changed in each version of Pocket Encore. The newest version is first.
 
-## Unreleased
+## 0.8.2 Beta (2026-12-27)
+
+The beta for testers: better accessibility in every page and the chart editor, and forms to report problems.
+
+### Beta testing
+- **Report a problem** or **send a test report** from the repository's New issue page: two forms ask for the version,
+  what happened and your setup, and have an optional field for the name you want in the credits. Questions and ideas go
+  to Discussions.
 
 ### Accessibility
 - Chart editor: **Space** presses a button you reached with Tab (for example **Save**) instead of playing. After a
