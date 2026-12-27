@@ -1,0 +1,69 @@
+name: Bug report
+description: Something in Pocket Encore failed, looked wrong or didn't do what you expected.
+title: "[Bug] "
+labels: ["bug", "beta"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for testing Pocket Encore! One problem per report, please. English or Spanish are both fine.
+        Never attach game files (ISO, CSO, DLC, .ATM or .EDAT) or copyrighted audio.
+  - type: input
+    id: version
+    attributes:
+      label: Pocket Encore version
+      description: Shown in Setup, or in the installer's file name.
+      placeholder: 0.8.2 Beta
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Where did it happen?
+      options:
+        - Installing or first setup (finding the game and the tools)
+        - Making a new song (stems, MIDI, Build)
+        - Chart editor
+        - Effects and band animations editor
+        - Memory stick (copying songs to the game)
+        - Share & Packs or Merge Songs
+        - In the game (PPSSPP)
+        - In the game (real PSP)
+        - Updating or uninstalling
+        - Themes and look
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: What did you do?
+      description: The steps, in order, so it can be repeated.
+      placeholder: |
+        1. Opened New song and picked 4 stems (WAV) and a MIDI
+        2. Pressed Build
+    validations:
+      required: true
+  - type: textarea
+    id: result
+    attributes:
+      label: What happened, and what did you expect?
+    validations:
+      required: true
+  - type: textarea
+    id: log
+    attributes:
+      label: Error message or build log
+      description: Copy the message or the end of the build log. Screenshots help too.
+      render: text
+  - type: input
+    id: system
+    attributes:
+      label: Your setup
+      description: Windows version, PPSSPP version (or PSP model and firmware), with or without the official DLC.
+      placeholder: Windows 11, PPSSPP 1.18, with DLC
+  - type: input
+    id: credit
+    attributes:
+      label: Name for the credits (optional)
+      description: Beta testers are thanked in the credits of the first release. Write the name or handle you want shown, or leave it empty to stay out.

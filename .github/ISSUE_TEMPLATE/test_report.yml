@@ -1,0 +1,49 @@
+name: Beta test report
+description: Tell us which beta scenarios you tried and how they went, even if everything worked.
+title: "[Test report] "
+labels: ["beta", "test report"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        A report that says "it worked" is just as useful as a bug report. Open a separate Bug report for each problem you found.
+  - type: input
+    id: version
+    attributes:
+      label: Pocket Encore version
+      placeholder: 0.8.2 Beta
+    validations:
+      required: true
+  - type: checkboxes
+    id: scenarios
+    attributes:
+      label: What did you try?
+      options:
+        - label: 1. Install from zero and finish the first setup
+        - label: 2. Build a song from stems only (no MIDI)
+        - label: 3. Build a song from stems and a MIDI
+        - label: 4. Copy songs to the memory stick and play them in PPSSPP
+        - label: 5. Edit a chart (gems, sections, tempo), save and rebuild
+        - label: 6. Effects and band animations editor
+        - label: 7. Make a pack and import someone else's pack
+        - label: 8. Update from an earlier version with the built-in updater
+        - label: 9. Change the theme and look in Settings
+        - label: 10. Uninstall
+        - label: 11. Play a custom song on a real PSP
+  - type: textarea
+    id: notes
+    attributes:
+      label: How did it go?
+      description: What was easy, what was confusing, and how long the first setup took.
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Your setup
+      placeholder: Windows 11, PPSSPP 1.18, with DLC
+  - type: input
+    id: credit
+    attributes:
+      label: Name for the credits (optional)
+      description: Write the name or handle you want shown in the credits, or leave it empty to stay out.
