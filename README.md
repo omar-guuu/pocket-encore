@@ -4,6 +4,14 @@ Tools to build custom songs that the game loads natively on PPSSPP: audio (.ATM)
 preview and the song database, from stems and an optional MIDI. **Pocket Encore** is the all-in-one app: song library,
 details, stems and their quality, builds, a chart editor with playback, a highway preview and record mode, and an effects and band animations editor.
 
+## Download
+
+[![Download Pocket Encore for Windows](https://img.shields.io/github/v/release/omar-guuu/pocket-encore?label=Download%20for%20Windows&style=for-the-badge&color=2f6fd6)](https://github.com/omar-guuu/pocket-encore/releases/latest/download/PocketEncore-Setup.exe)
+
+**[Download the latest Pocket Encore installer](https://github.com/omar-guuu/pocket-encore/releases/latest/download/PocketEncore-Setup.exe)** (Windows): this link always gets the newest
+version. Already have Pocket Encore? It checks for new versions itself and offers **Download and install**. Older
+versions and what changed in each: [Releases](https://github.com/omar-guuu/pocket-encore/releases).
+
 > **Disclaimer:** Pocket Encore is an unofficial fan project. It is not affiliated with, endorsed by or connected to
 > Harmonix, MTV Games, Electronic Arts, Sony Interactive Entertainment or any other company behind Rock Band or the
 > PSP. Rock Band and Rock Band Unplugged are trademarks of their respective owners.
@@ -23,7 +31,8 @@ details, stems and their quality, builds, a chart editor with playback, a highwa
    - **Rock Band Unplugged** (US, ULUS10418): its disc image (ISO or CSO), and its DLC if you have it (in
      `PSP/GAME/ULUS10418/MUSIC` on the PPSSPP memory stick). With the DLC, songs are built on it; without it, on the
      disc's own files. Pocket Encore does not include any game files.
-2. Double-click `pocketencore.cmd` (or run the installer from `installer\`). Pocket Encore opens in its own window. The
+2. Run the installer you downloaded (see **Download** above), or double-click `pocketencore.cmd` in a copy of this
+   repository. Pocket Encore opens in its own window. The
    first time, a welcome and setup finds your game and the tools (saved in `settings.json`; delete it to see the
    setup again); later, **Setup** (top right) changes the paths.
 3. **New song** → pick the stems (WAV/MP3/FLAC/OGG) and optionally a MIDI → **Build**. Copy the song folder and

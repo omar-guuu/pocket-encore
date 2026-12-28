@@ -50,7 +50,7 @@ const head = git("rev-parse", "HEAD");
 if (head !== git("rev-parse", "origin/main")) fail("this commit is not on GitHub yet: push it first (git push origin main).");
 const gh = [process.env.ProgramFiles && path.join(process.env.ProgramFiles, "GitHub CLI", "gh.exe")].filter(f => f && fs.existsSync(f))[0] || "gh";
 const notes = [
-  `**Download:** \`${path.basename(exe)}\` below. It installs for your Windows user only (no admin rights) into \`%LOCALAPPDATA%\\PocketEncore\`. ` +
+  `**Download:** \`${path.basename(exe)}\` below (\`PocketEncore-Setup.exe\` is the same file, for the always-newest link). It installs for your Windows user only (no admin rights) into \`%LOCALAPPDATA%\\PocketEncore\`. ` +
   "Already have Pocket Encore? Use **Download and install** in the app, or run this installer: it updates the copy you have and keeps your songs and settings.",
   "",
   "**You also need** (not included): [Node.js](https://nodejs.org/en/download) (LTS), [Python 3.12](https://www.python.org/downloads/windows/) with " +
@@ -65,8 +65,13 @@ const notes = [
   "",
   `All changes: [CHANGELOG.md](https://github.com/${REPO}/blob/main/CHANGELOG.md)`,
 ].join("\n");
+// the same installer under a name that never changes, so the README's Download button can link to
+// releases/latest/download/PocketEncore-Setup.exe and always get the newest version (the app's update check takes only
+// PocketEncore-Setup-<version>.exe, update.js)
+const fixed = path.join(ROOT, "installer", "Output", "PocketEncore-Setup.exe");
+fs.copyFileSync(exe, fixed);
 const notesFile = path.join(ROOT, "installer", "Output", `release-notes-${fileVer}.md`);
 fs.writeFileSync(notesFile, notes);
 console.log(`Publishing ${tag} on GitHub…`);
-execFileSync(gh, ["release", "create", tag, exe, "-R", REPO, "--target", head, "--title", `Pocket Encore ${label}`, "--notes-file", notesFile, "--latest"], { stdio: "inherit" });
+execFileSync(gh, ["release", "create", tag, exe, fixed, "-R", REPO, "--target", head, "--title", `Pocket Encore ${label}`, "--notes-file", notesFile, "--latest"], { stdio: "inherit" });
 console.log("Done: Pocket Encore's update check offers it from now on.");
