@@ -2,7 +2,7 @@
 
 What changed in each version of Pocket Encore. The newest version is first.
 
-## 0.8.2 Beta (2026-12-27)
+## 0.8.2 Beta (2026-12-28)
 
 The beta for testers: better accessibility in every page and the chart editor, and forms to report problems.
 
